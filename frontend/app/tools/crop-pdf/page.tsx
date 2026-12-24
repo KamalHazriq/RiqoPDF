@@ -1,76 +1,129 @@
 "use client";
 
 import { useState } from "react";
+import { Choices, PagesField } from "@/components/fields";
+import { PageStage, PreviewStatus, dragBox, type StagePoint } from "@/components/page-stage";
+import { PlacedBox } from "@/components/placed-box";
+import { ProcessFlow } from "@/components/process-flow";
 import { ToolPageShell } from "@/components/tool-page-shell";
 import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
+import { Button } from "@/components/ui/button";
 import { callTool } from "@/lib/api";
+import { toFormData } from "@/lib/form-data";
+import type { ViewBox } from "@/lib/page-geometry";
+import { targetIndices } from "@/lib/page-spec";
+import { contentBox } from "@/lib/pdf-thumbnail";
+import { usePdfPreview } from "@/lib/use-pdf-preview";
 
-const MARGINS = [
-  ["top", "Top"],
-  ["bottom", "Bottom"],
-  ["left", "Left"],
-  ["right", "Right"],
-] as const;
+const WHOLE_PAGE: ViewBox = { xPct: 0, yPct: 0, wPct: 100, hPct: 100 };
 
 export default function CropPdfPage() {
   const [files, setFiles] = useState<File[]>([]);
-  const [margins, setMargins] = useState({ top: 0, bottom: 0, left: 0, right: 0 });
+  const file = files[0];
+  const { doc, error, opening } = usePdfPreview(file);
+  const [page, setPage] = useState(0);
+  const [area, setArea] = useState(WHOLE_PAGE);
+  const [scope, setScope] = useState<"all" | "this" | "some">("all");
   const [pages, setPages] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [drawing, setDrawing] = useState<StagePoint[] | null>(null);
 
-  const anyMargin = Object.values(margins).some((v) => v > 0);
+  const spec = scope === "all" ? "" : scope === "this" ? String(page + 1) : pages;
+  const shown = drawing ? dragBox(drawing) : area;
+  const cropped = area.wPct < 99.9 || area.hPct < 99.9;
+  const fields = {
+    top_percent: String(area.yPct),
+    left_percent: String(area.xPct),
+    right_percent: String(Math.max(0, 100 - area.xPct - area.wPct)),
+    bottom_percent: String(Math.max(0, 100 - area.yPct - area.hPct)),
+    pages: spec,
+  };
+
+  async function trimMargins() {
+    setFinding(true);
+    // One area for all chosen pages, so nothing on any of them is cut off.
+    const found = await contentBox(doc!, targetIndices(spec, doc!.numPages));
+    if (found) setArea(found);
+    setFinding(false);
+  }
 
   return (
-    <ToolPageShell title="Crop PDF" description="Trim margins from all pages or just the ones you select.">
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
+    <ToolPageShell wide title="Crop PDF" description="Drag a box around the part of the page you want to keep.">
+      <Uploader
+        accept="application/pdf"
+        files={files}
+        onFilesChange={(next) => {
+          setFiles(next);
+          setPage(0);
+          setArea(WHOLE_PAGE);
+        }}
+        label="Drag & drop a PDF, or click to upload"
+      />
+      <PreviewStatus opening={opening} error={error} />
 
-      <div className="mt-6 grid grid-cols-2 gap-4">
-        {MARGINS.map(([key, label]) => (
-          <div key={key}>
-            <p className="mb-2 text-sm font-medium">
-              {label}: {margins[key]}%
-            </p>
-            <input
-              type="range"
-              min={0}
-              max={45}
-              step={1}
-              value={margins[key]}
-              onChange={(e) => setMargins((m) => ({ ...m, [key]: Number(e.target.value) }))}
-              className="w-full"
+      {doc && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <PageStage
+            doc={doc}
+            page={page}
+            onPageChange={setPage}
+            label={file.name}
+            cursor="crosshair"
+            onDraw={(points, done) => {
+              setDrawing(done ? null : points);
+              const box = dragBox(points);
+              if (done && box.wPct > 2 && box.hPct > 2) setArea(box);
+            }}
+          >
+            {() => (
+              <PlacedBox
+                box={shown}
+                onChange={setArea}
+                selected
+                onSelect={() => {}}
+                label="Area to keep"
+                // Everything outside the area is dimmed by this box's huge shadow.
+                className="shadow-[0_0_0_200vmax_rgba(0,0,0,0.5)]"
+              />
+            )}
+          </PageStage>
+
+          <div className="flex flex-col gap-5">
+            <Choices
+              label="Crop"
+              value={scope}
+              onChange={setScope}
+              options={[
+                ["all", "All pages"],
+                ["this", "This page"],
+                ["some", "Some pages"],
+              ]}
             />
+            {scope === "some" && <PagesField label="Pages" value={pages} onChange={setPages} />}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={trimMargins} disabled={finding}>
+                {finding ? "Looking…" : "Trim empty margins"}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setArea(WHOLE_PAGE)} disabled={!cropped}>
+                Reset
+              </Button>
+            </div>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              Cropping hides what&apos;s outside the box, but it stays in the file. To remove private information for good, use Redact PDF.
+            </p>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
-      <div className="mt-4">
-        <p className="mb-2 text-sm font-medium">Pages (leave empty for all pages)</p>
-        <input
-          type="text"
-          value={pages}
-          onChange={(e) => setPages(e.target.value)}
-          placeholder="e.g. 1,3,5-7"
-          className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-        />
-      </div>
-
-      <div className="mt-6">
+      <div className="mx-auto mt-8 max-w-2xl">
         <ProcessFlow
           tool="crop-pdf"
           files={files}
-          canRun={files.length === 1 && anyMargin}
+          inputs={JSON.stringify(fields)}
+          canRun={files.length === 1 && cropped && (scope !== "some" || pages.trim().length > 0)}
           fallbackFilename="cropped.pdf"
           runLabel="Crop PDF"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            formData.append("top_percent", String(margins.top));
-            formData.append("bottom_percent", String(margins.bottom));
-            formData.append("left_percent", String(margins.left));
-            formData.append("right_percent", String(margins.right));
-            if (pages.trim()) formData.append("pages", pages);
-            return callTool("crop-pdf", formData);
-          }}
+          run={(source) => callTool("crop-pdf", toFormData({ file: source, ...fields }))}
         />
       </div>
     </ToolPageShell>

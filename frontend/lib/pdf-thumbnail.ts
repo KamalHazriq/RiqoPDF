@@ -1,8 +1,9 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { ViewBox } from "./page-geometry";
 
 let workerConfigured = false;
 
-async function loadPdfjs() {
+export async function loadPdfjs() {
   const pdfjsLib = await import("pdfjs-dist");
   if (!workerConfigured) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -55,4 +56,37 @@ export function getPdfThumbnail(file: File): Promise<string | null> {
 
   cache.set(file, promise);
   return promise;
+}
+
+const SCAN_PIXELS = 400;
+const NEARLY_WHITE = 245;
+
+/** The area that holds everything on these pages (0-based), with a little room around it. */
+export async function contentBox(doc: PDFDocumentProxy, pages: number[]): Promise<ViewBox | null> {
+  let [left, top, right, bottom] = [100, 100, 0, 0];
+  for (const index of pages) {
+    const page = await doc.getPage(index + 1);
+    const natural = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: SCAN_PIXELS / Math.max(natural.width, natural.height) });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const canvasContext = canvas.getContext("2d", { willReadFrequently: true })!;
+    await page.render({ canvasContext, viewport }).promise;
+    const { data, width, height } = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        if (Math.min(data[i], data[i + 1], data[i + 2]) >= NEARLY_WHITE) continue;
+        left = Math.min(left, (x / width) * 100);
+        right = Math.max(right, ((x + 1) / width) * 100);
+        top = Math.min(top, (y / height) * 100);
+        bottom = Math.max(bottom, ((y + 1) / height) * 100);
+      }
+    }
+  }
+  if (right <= left) return null;
+  const room = 1.5;
+  [left, top] = [Math.max(0, left - room), Math.max(0, top - room)];
+  return { xPct: left, yPct: top, wPct: Math.min(100, right + room) - left, hPct: Math.min(100, bottom + room) - top };
 }

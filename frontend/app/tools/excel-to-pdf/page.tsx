@@ -1,37 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { ToolPageShell } from "@/components/tool-page-shell";
-import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
-import { callTool } from "@/lib/api";
+import { ConvertTool } from "@/components/convert-tool";
+import { SelectField } from "@/components/fields";
 
 export default function ExcelToPdfPage() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [layout, setLayout] = useState<"printed" | "one-page">("printed");
 
   return (
-    <ToolPageShell title="Excel to PDF" description="Convert a spreadsheet into a PDF.">
-      <Uploader
-        accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        files={files}
-        onFilesChange={setFiles}
-        label="Drag & drop a spreadsheet, or click to upload"
+    <ConvertTool
+      tool="excel-to-pdf"
+      title="Excel to PDF"
+      description="Convert spreadsheets into PDFs."
+      accept=".xls,.xlsx,.ods,.csv"
+      uploadLabel="Drag & drop spreadsheets, or click to upload (Excel, OpenDocument, or CSV)"
+      runLabel="Convert to PDF"
+      fallbackFilename="converted.pdf"
+      fields={{ layout }}
+    >
+      <SelectField
+        label="Layout"
+        hint="Wide sheets are cut across several pages when printed. One page per sheet keeps every column together."
+        value={layout}
+        onChange={setLayout}
+        options={[
+          ["printed", "The way it would print"],
+          ["one-page", "Each sheet on one page"],
+        ]}
       />
-
-      <div className="mt-6">
-        <ProcessFlow
-          tool="excel-to-pdf"
-          files={files}
-          canRun={files.length === 1}
-          fallbackFilename="converted.pdf"
-          runLabel="Convert to PDF"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            return callTool("excel-to-pdf", formData);
-          }}
-        />
-      </div>
-    </ToolPageShell>
+    </ConvertTool>
   );
 }

@@ -1,32 +1,57 @@
 "use client";
 
 import { useState } from "react";
-import { ToolPageShell } from "@/components/tool-page-shell";
-import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
-import { callTool } from "@/lib/api";
+import { ConvertTool } from "@/components/convert-tool";
+import { Choices, PagesField, SelectField } from "@/components/fields";
 
 export default function PdfToJpgPage() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [mode, setMode] = useState<"pages" | "images">("pages");
+  const [dpi, setDpi] = useState<"72" | "150" | "300">("150");
+  const [format, setFormat] = useState<"jpg" | "png">("jpg");
+  const [pages, setPages] = useState("");
 
   return (
-    <ToolPageShell title="PDF to JPG" description="Convert every page of your PDF into a JPG image.">
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
-
-      <div className="mt-6">
-        <ProcessFlow
-          tool="pdf-to-jpg"
-          files={files}
-          canRun={files.length === 1}
-          fallbackFilename="pages.zip"
-          runLabel="Convert to JPG"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            return callTool("pdf-to-jpg", formData);
-          }}
-        />
-      </div>
-    </ToolPageShell>
+    <ConvertTool
+      tool="pdf-to-jpg"
+      title="PDF to JPG"
+      description="Save pages as images, or pull out the pictures inside a PDF."
+      runLabel={mode === "pages" ? "Convert to images" : "Extract pictures"}
+      fallbackFilename="pages.zip"
+      fields={{ mode, pages: pages.trim(), ...(mode === "pages" && { dpi, image_format: format }) }}
+    >
+      <Choices
+        label="What to save"
+        value={mode}
+        onChange={setMode}
+        options={[
+          ["pages", "Each page as an image"],
+          ["images", "The pictures inside"],
+        ]}
+      />
+      {mode === "pages" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Quality"
+            value={dpi}
+            onChange={setDpi}
+            options={[
+              ["72", "Small, for email (72 DPI)"],
+              ["150", "Normal, for screens (150 DPI)"],
+              ["300", "High, for printing (300 DPI)"],
+            ]}
+          />
+          <SelectField
+            label="Format"
+            value={format}
+            onChange={setFormat}
+            options={[
+              ["jpg", "JPG, smaller files"],
+              ["png", "PNG, sharper text"],
+            ]}
+          />
+        </div>
+      )}
+      <PagesField value={pages} onChange={setPages} />
+    </ConvertTool>
   );
 }

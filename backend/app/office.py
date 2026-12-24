@@ -7,8 +7,9 @@ from fastapi import HTTPException
 CONVERT_TIMEOUT_SECONDS = 120
 
 
-def convert_with_libreoffice(src: Path, target_ext: str, job_dir: Path) -> Path:
-    """Convert src to target_ext using headless LibreOffice.
+def convert_with_libreoffice(src: Path, target_ext: str, job_dir: Path, options: str = "") -> Path:
+    """Convert src to target_ext using headless LibreOffice. `options` names an
+    export filter and its settings, in LibreOffice's own notation.
 
     Each call gets its own LibreOffice user profile dir so concurrent
     conversions never collide on the same lock file.
@@ -21,7 +22,7 @@ def convert_with_libreoffice(src: Path, target_ext: str, job_dir: Path) -> Path:
                 "--headless",
                 "--norestore",
                 f"-env:UserInstallation={profile_dir.as_uri()}",
-                "--convert-to", target_ext,
+                "--convert-to", f"{target_ext}:{options}" if options else target_ext,
                 "--outdir", str(job_dir),
                 str(src),
             ],

@@ -6,7 +6,7 @@ export default function EditPdfPage() {
     <ToolPageShell
       wide
       title="Edit PDF"
-      description="Add text, highlights, shapes, and images directly on the page, then download. Runs entirely in your browser."
+      description="Add text, drawings, highlights, shapes, and pictures right on the page. What you see is what you get in the saved file."
     >
       <PdfEditor />
     </ToolPageShell>

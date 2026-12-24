@@ -1,16 +1,26 @@
+import { ALL_TOOLS } from "./tools-catalog";
+
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
-export class ApiError extends Error {}
+/** The server refuses anything bigger; see MAX_UPLOAD_BYTES in backend/app/config.py. */
+const MAX_UPLOAD_MB = 100;
+
+export class ApiError extends Error {
+  /** Set when the server asked us to slow down. */
+  retryAfterSeconds?: number;
+}
 
 export async function callTool(path: string, formData: FormData): Promise<Response> {
   // Privacy-first: tools with a browser-side implementation run entirely
-  // locally — the file never leaves the user's machine. Engines return null
-  // to fall through to the backend (e.g. image watermark).
+  // locally — the file never leaves the user's machine.
   const { clientEngines } = await import("./client-tools");
   const engine = clientEngines[path];
-  if (engine) {
-    const local = await engine(formData);
-    if (local) return local;
+  if (engine) return engine(formData);
+
+  for (const value of formData.values()) {
+    if (value instanceof File && value.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      throw new ApiError(`${value.name} is over ${MAX_UPLOAD_MB} MB, the most this tool can take. Split or compress it first.`);
+    }
   }
 
   let res: Response;
@@ -20,8 +30,9 @@ export async function callTool(path: string, formData: FormData): Promise<Respon
       body: formData,
     });
   } catch {
+    const local = ALL_TOOLS.filter((tool) => tool.local).map((tool) => tool.name);
     throw new ApiError(
-      "This tool needs the RiqoPDF backend server, which isn't available on this site. Tools marked “In your browser” (Merge, Split, Rotate, Organize, Crop, Page Numbers, JPG to PDF, text Watermark) work right here with no server — for everything else, run the app locally with Docker Compose.",
+      `Couldn't reach the RiqoPDF server. Check your connection and try again in a minute. These tools don't need it: ${local.join(", ")}.`,
     );
   }
 
@@ -37,7 +48,10 @@ export async function callTool(path: string, formData: FormData): Promise<Respon
     } catch {
       // ignore — non-JSON error body
     }
-    throw new ApiError(message);
+    const error = new ApiError(message);
+    const retryAfter = Number(res.headers.get("retry-after"));
+    if (res.status === 429 && retryAfter) error.retryAfterSeconds = retryAfter;
+    throw error;
   }
 
   return res;

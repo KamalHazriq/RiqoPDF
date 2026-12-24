@@ -1,4 +1,5 @@
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts, decodePDFRawStream } from "pdf-lib";
+import { clientEngines } from "../lib/client-tools";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts, decodePDFRawStream, degrees } from "pdf-lib";
 
 /** Text drawn on page 2 of samplePdf. */
 export const SECRET = "SECRET-4471";
@@ -75,4 +76,47 @@ export async function signedPdf(): Promise<Uint8Array> {
     doc.context.obj({ Type: "Sig", Filter: "Adobe.PPKLite", ByteRange: [0, 1, 2, 3], Contents: PDFString.of("x") }),
   );
   return doc.save();
+}
+
+/** Run a browser tool and get the bytes of its result. */
+export async function run(tool: string, fields: Parameters<typeof formData>[0]): Promise<ArrayBuffer> {
+  return (await clientEngines[tool](formData(fields))).arrayBuffer();
+}
+
+export interface SeenText {
+  page: number;
+  text: string;
+  /** Where the text starts, in points from the top left of the page as a viewer shows it. */
+  x: number;
+  y: number;
+  /** Degrees counter-clockwise from upright. */
+  angle: number;
+  size: number;
+}
+
+/** All text, positioned the way a PDF viewer shows it: after page rotation and cropping. */
+export async function seenText(bytes: ArrayBuffer): Promise<SeenText[]> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: bytes.slice(0), verbosity: 0 }).promise;
+  const found: SeenText[] = [];
+  for (let number = 1; number <= doc.numPages; number++) {
+    const page = await doc.getPage(number);
+    const viewport = page.getViewport({ scale: 1 });
+    for (const item of (await page.getTextContent()).items) {
+      if (!("str" in item) || !item.str.trim()) continue;
+      const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, item.transform);
+      found.push({ page: number, text: item.str, x, y, angle: Math.round((Math.atan2(-b, a) * 180) / Math.PI) + 0, size: Math.hypot(a, b) });
+    }
+  }
+  return found;
+}
+
+/** A blank page stored sideways or upside down, and optionally cropped, that shows as 300 x 400. */
+export async function blankPage(turn = 0, cropped = false): Promise<File> {
+  const doc = await PDFDocument.create();
+  const [width, height] = turn % 180 ? [400, 300] : [300, 400];
+  const page = doc.addPage(cropped ? [width + 90, height + 70] : [width, height]);
+  if (cropped) page.setCropBox(50, 30, width, height);
+  page.setRotation(degrees(turn));
+  return toFile(await doc.save());
 }

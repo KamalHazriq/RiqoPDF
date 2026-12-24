@@ -1,138 +1,129 @@
 "use client";
 
 import { useState } from "react";
+import { Checkbox, Choices, ColorField, PagesField, PositionField, RangeField, SelectField, TextField, type Position } from "@/components/fields";
+import { LivePreview } from "@/components/live-preview";
+import { PreviewStatus } from "@/components/page-stage";
+import { ProcessFlow } from "@/components/process-flow";
 import { ToolPageShell } from "@/components/tool-page-shell";
 import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
 import { callTool } from "@/lib/api";
-
-const POSITIONS = ["center", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
-const ROTATIONS = [0, 90, 180, 270] as const;
+import { toFormData } from "@/lib/form-data";
+import { IMAGE_ACCEPT } from "@/lib/images";
+import { targetIndices } from "@/lib/page-spec";
+import type { FontFamily } from "@/lib/stamps";
+import { usePdfPreview } from "@/lib/use-pdf-preview";
 
 export default function WatermarkPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [type, setType] = useState<"text" | "image">("text");
   const [text, setText] = useState("CONFIDENTIAL");
-  const [imageFiles, setImageFiles] = useState<File[]>([]);
-  const [position, setPosition] = useState<(typeof POSITIONS)[number]>("center");
-  const [opacity, setOpacity] = useState(0.4);
-  const [rotation, setRotation] = useState<(typeof ROTATIONS)[number]>(0);
+  const [images, setImages] = useState<File[]>([]);
+  const [family, setFamily] = useState<FontFamily>("sans");
+  const [bold, setBold] = useState(true);
+  const [color, setColor] = useState("#808080");
+  const [position, setPosition] = useState<Position>("center");
   const [tile, setTile] = useState(false);
+  const [size, setSize] = useState(60);
+  const [opacity, setOpacity] = useState(35);
+  const [rotation, setRotation] = useState(45);
+  const [layer, setLayer] = useState<"over" | "under">("over");
+  const [pages, setPages] = useState("");
+  const { doc, error, opening } = usePdfPreview(files[0]);
 
-  const canRun = files.length === 1 && (type === "text" ? text.trim().length > 0 : imageFiles.length === 1);
+  const ready = type === "text" ? text.trim().length > 0 : images.length === 1;
+  const fields: Record<string, string | File> = {
+    watermark_type: type,
+    ...(type === "text" ? { text, family, color, bold: String(bold) } : images[0] && { image: images[0] }),
+    position,
+    tile: String(tile),
+    size_percent: String(size),
+    opacity: String(opacity / 100),
+    rotation: String(rotation),
+    layer,
+  };
 
   return (
-    <ToolPageShell title="Watermark" description="Stamp a text or image watermark onto every page.">
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
+    <ToolPageShell wide title="Watermark" description="Stamp text or a logo onto your PDFs, in any size, colour, angle, and place.">
+      <Uploader accept="application/pdf" multiple files={files} onFilesChange={setFiles} label="Drag & drop PDFs, or click to upload" />
+      <PreviewStatus opening={opening} error={error} />
 
-      <div className="mt-6 flex flex-col gap-4">
-        <div className="flex gap-2">
-          {(["text", "image"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setType(t)}
-              className={`rounded-lg border px-3 py-1.5 text-sm capitalize ${
-                type === t
-                  ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                  : "border-neutral-200 dark:border-neutral-800"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-
-        {type === "text" ? (
-          <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Watermark text"
-            className="rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
+      <div className="mt-6 grid gap-8 lg:grid-cols-2">
+        <div className="flex flex-col gap-5">
+          <Choices
+            label="Watermark"
+            value={type}
+            onChange={setType}
+            options={[
+              ["text", "Text"],
+              ["image", "Picture"],
+            ]}
           />
-        ) : (
-          <Uploader accept="image/png,image/jpeg" files={imageFiles} onFilesChange={setImageFiles} label="Upload a watermark image" />
-        )}
-
-        {!tile && (
-          <div>
-            <p className="mb-2 text-sm font-medium">Position</p>
-            <select
-              value={position}
-              onChange={(e) => setPosition(e.target.value as (typeof POSITIONS)[number])}
-              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-            >
-              {POSITIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p.replace("-", " ")}
-                </option>
-              ))}
-            </select>
+          {type === "text" ? (
+            <>
+              <TextField label="Text" value={text} onChange={(e) => setText(e.target.value)} />
+              <div className="grid grid-cols-2 items-end gap-4">
+                <SelectField
+                  label="Font"
+                  value={family}
+                  onChange={setFamily}
+                  options={[
+                    ["sans", "Sans"],
+                    ["serif", "Serif"],
+                    ["mono", "Typewriter"],
+                  ]}
+                />
+                <div className="pb-2.5">
+                  <Checkbox checked={bold} onChange={setBold}>
+                    Bold
+                  </Checkbox>
+                </div>
+              </div>
+              <ColorField value={color} onChange={setColor} />
+            </>
+          ) : (
+            <Uploader accept={IMAGE_ACCEPT} files={images} onFilesChange={setImages} label="Upload a logo or picture" />
+          )}
+          <div className="grid grid-cols-2 gap-4">
+            <Choices
+              label="Repeat"
+              value={tile ? "tile" : "once"}
+              onChange={(value) => setTile(value === "tile")}
+              options={[
+                ["once", "Once"],
+                ["tile", "Fill the page"],
+              ]}
+            />
+            {!tile && <PositionField value={position} onChange={setPosition} />}
           </div>
-        )}
+          <RangeField label="Size" unit="% of page width" min={5} max={100} step={5} value={size} onChange={setSize} />
+          <RangeField label="Angle" unit="°" min={-90} max={90} step={5} value={rotation} onChange={setRotation} />
+          <RangeField label="Opacity" unit="%" min={5} max={100} step={5} value={opacity} onChange={setOpacity} />
+          <Choices
+            label="Layer"
+            value={layer}
+            onChange={setLayer}
+            options={[
+              ["over", "Over the content"],
+              ["under", "Behind the content"],
+            ]}
+          />
+          <PagesField value={pages} onChange={setPages} />
+        </div>
 
-        {type === "text" && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={tile} onChange={(e) => setTile(e.target.checked)} />
-            Tile across the page
-          </label>
-        )}
-
-        <div>
-          <p className="mb-2 text-sm font-medium">Opacity: {Math.round(opacity * 100)}%</p>
-          <input
-            type="range"
-            min={0.05}
-            max={1}
-            step={0.05}
-            value={opacity}
-            onChange={(e) => setOpacity(Number(e.target.value))}
-            className="w-full"
+        <div className="flex flex-col gap-6">
+          {doc && ready && <LivePreview file={files[0]} tool="watermark" pages={[targetIndices(pages, doc.numPages)[0] ?? 0]} fields={fields} />}
+          <ProcessFlow
+            tool="watermark"
+            files={files}
+            inputs={JSON.stringify({ ...fields, pages, image: images[0]?.name })}
+            batch
+            canRun={files.length > 0 && ready}
+            fallbackFilename="watermarked.pdf"
+            runLabel="Add watermark"
+            run={(file) => callTool("watermark", toFormData({ file, ...fields, pages }))}
           />
         </div>
-
-        <div>
-          <p className="mb-2 text-sm font-medium">Rotation</p>
-          <div className="flex gap-2">
-            {ROTATIONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRotation(r)}
-                className={`rounded-lg border px-3 py-1.5 text-sm ${
-                  rotation === r
-                    ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-                    : "border-neutral-200 dark:border-neutral-800"
-                }`}
-              >
-                {r}°
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <ProcessFlow
-          tool="watermark"
-          files={files}
-          canRun={canRun}
-          fallbackFilename="watermarked.pdf"
-          runLabel="Add watermark"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            formData.append("watermark_type", type);
-            if (type === "text") formData.append("text", text);
-            else formData.append("image", imageFiles[0]);
-            formData.append("position", position);
-            formData.append("opacity", String(opacity));
-            formData.append("rotation", String(rotation));
-            formData.append("tile", String(tile && type === "text"));
-            return callTool("watermark", formData);
-          }}
-        />
       </div>
     </ToolPageShell>
   );

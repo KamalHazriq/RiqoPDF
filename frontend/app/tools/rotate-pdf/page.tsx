@@ -1,58 +1,105 @@
 "use client";
 
 import { useState } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { RotateCcw, RotateCw } from "lucide-react";
+import { PageGrid, PagePreview } from "@/components/page-preview";
+import { TileButton } from "@/components/page-organizer";
+import { PreviewStatus } from "@/components/page-stage";
+import { ProcessFlow } from "@/components/process-flow";
 import { ToolPageShell } from "@/components/tool-page-shell";
 import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
-import { callTool } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { callTool } from "@/lib/api";
+import { toFormData } from "@/lib/form-data";
+import { usePdfPreview } from "@/lib/use-pdf-preview";
+
+const isTurned = (turn: number) => turn % 360 !== 0;
 
 export default function RotatePdfPage() {
   const [files, setFiles] = useState<File[]>([]);
-  const [degrees, setDegrees] = useState(90);
-  const [pages, setPages] = useState("");
+  const several = files.length > 1;
+  const { doc, error, opening } = usePdfPreview(several ? undefined : files[0]);
+  // One turn per page for a single PDF, or one for everything.
+  const [turns, setTurns] = useState<number[]>([]);
+  const [turnedDoc, setTurnedDoc] = useState<PDFDocumentProxy | null>(null);
+  const [turnAll, setTurnAll] = useState(0);
+
+  if (doc && doc !== turnedDoc) {
+    setTurnedDoc(doc);
+    setTurns(Array(doc.numPages).fill(turnAll));
+  }
+
+  // Without a preview, for example of a damaged file, everything still turns together.
+  const fields: Record<string, string> = doc ? { rotations: turns.join(",") } : { degrees: String(turnAll) };
+
+  function turnEverything(by: number) {
+    setTurnAll(turnAll + by);
+    setTurns(turns.map((turn) => turn + by));
+  }
 
   return (
-    <ToolPageShell title="Rotate PDF" description="Rotate all pages, or just the ones you select.">
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
+    <ToolPageShell wide title="Rotate PDF" description="Turn whole documents at once, or single pages that came out sideways.">
+      <Uploader
+        accept="application/pdf"
+        multiple
+        files={files}
+        onFilesChange={(next) => {
+          setFiles(next);
+          // Entirely different files start out unturned.
+          if (!next.some((file) => files.includes(file))) setTurnAll(0);
+        }}
+        label="Drag & drop PDFs, or click to upload"
+      />
+      <PreviewStatus opening={opening} error={error} />
 
-      <div className="mt-6 flex flex-col gap-4">
-        <div>
-          <p className="mb-2 text-sm font-medium">Rotation</p>
-          <div className="flex gap-2">
-            {[90, 180, 270].map((d) => (
-              <Button key={d} variant={degrees === d ? "default" : "outline"} size="sm" onClick={() => setDegrees(d)}>
-                {d}°
-              </Button>
-            ))}
-          </div>
+      {files.length > 0 && (
+        <div className="my-6 flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => turnEverything(-90)}>
+            <RotateCcw size={16} />
+            {several ? "All files left" : "All pages left"}
+          </Button>
+          <Button variant="outline" onClick={() => turnEverything(90)}>
+            <RotateCw size={16} />
+            {several ? "All files right" : "All pages right"}
+          </Button>
+          {!doc && (
+            <p role="status" className="text-sm text-neutral-500 dark:text-neutral-400">
+              {isTurned(turnAll) ? `Turning ${((turnAll % 360) + 360) % 360}° clockwise` : "Not turned yet"}
+            </p>
+          )}
         </div>
-        <div>
-          <p className="mb-2 text-sm font-medium">Pages (leave empty for all pages)</p>
-          <input
-            type="text"
-            value={pages}
-            onChange={(e) => setPages(e.target.value)}
-            placeholder="e.g. 1,3,5-7"
-            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-          />
-        </div>
-      </div>
+      )}
 
-      <div className="mt-6">
+      {doc && (
+        <PageGrid>
+          {turns.map((turn, page) => (
+            <li key={page} className="rounded-xl border border-neutral-200 bg-surface pb-2 shadow-[var(--shadow-resting)] dark:border-neutral-800">
+              <PagePreview doc={doc} page={page} turn={turn} />
+              <div className="flex items-center justify-center gap-1">
+                <TileButton label={`Turn page ${page + 1} left`} onClick={() => setTurns(turns.with(page, turn - 90))}>
+                  <RotateCcw size={15} />
+                </TileButton>
+                <span className="text-xs text-neutral-500 dark:text-neutral-400">Page {page + 1}</span>
+                <TileButton label={`Turn page ${page + 1} right`} onClick={() => setTurns(turns.with(page, turn + 90))}>
+                  <RotateCw size={15} />
+                </TileButton>
+              </div>
+            </li>
+          ))}
+        </PageGrid>
+      )}
+
+      <div className="mx-auto mt-8 max-w-2xl">
         <ProcessFlow
           tool="rotate-pdf"
           files={files}
-          canRun={files.length === 1}
+          inputs={JSON.stringify(fields)}
+          batch
+          canRun={files.length > 0 && (doc ? turns.some(isTurned) : isTurned(turnAll))}
           fallbackFilename="rotated.pdf"
           runLabel="Rotate PDF"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            formData.append("degrees", String(degrees));
-            if (pages.trim()) formData.append("pages", pages);
-            return callTool("rotate-pdf", formData);
-          }}
+          run={(file) => callTool("rotate-pdf", toFormData({ file, ...fields }))}
         />
       </div>
     </ToolPageShell>

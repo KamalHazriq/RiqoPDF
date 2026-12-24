@@ -1,477 +1,389 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type ComponentType, type MouseEvent } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
+  ArrowUpRight,
+  Circle,
+  CopyPlus,
+  Eraser,
   Highlighter,
   ImagePlus,
+  Minus,
   MousePointer2,
+  Pencil,
+  Redo2,
   Square,
   Trash2,
   Type,
-  Upload,
+  Undo2,
 } from "lucide-react";
+import { ANNOTATION_NAMES, AnnotationLayer, ShapeView } from "@/components/annotation-layer";
+import { Checkbox, ColorField, RangeField, SelectField } from "@/components/fields";
+import { PageStage, PreviewStatus, dragBox, type StagePoint } from "@/components/page-stage";
+import { ProcessFlow } from "@/components/process-flow";
+import { Uploader } from "@/components/uploader";
 import { Button } from "@/components/ui/button";
-import { downloadBlob } from "@/lib/api";
-import { exportAnnotatedPdf } from "@/lib/pdf-editor-export";
+import { callTool } from "@/lib/api";
+import { IMAGE_ACCEPT, toDataUrl } from "@/lib/images";
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   DEFAULT_SHAPE_COLOR,
   DEFAULT_TEXT_COLOR,
+  DEFAULT_THICKNESS,
   type Annotation,
-  type AnnotationType,
+  type DrawAnnotation,
+  type ShapeAnnotation,
 } from "@/lib/pdf-editor-types";
+import { middleOfPage, useAnnotations } from "@/lib/use-annotations";
+import { usePdfPreview } from "@/lib/use-pdf-preview";
+import { cn } from "@/lib/utils";
 
-const RENDER_WIDTH = 900; // intrinsic canvas pixels; CSS scales it down responsively
-let nextId = 1;
+type DrawnType = ShapeAnnotation["type"] | "draw";
+type Tool = "select" | "text" | DrawnType;
 
-type Tool = "select" | AnnotationType;
+const TOOLS: [Tool, string, ComponentType<{ size?: number }>][] = [
+  ["select", "Select", MousePointer2],
+  ["text", "Text", Type],
+  ["draw", "Pen", Pencil],
+  ["highlight", "Highlight", Highlighter],
+  ["rectangle", "Rectangle", Square],
+  ["ellipse", "Ellipse", Circle],
+  ["line", "Line", Minus],
+  ["arrow", "Arrow", ArrowUpRight],
+  ["cover", "Cover up", Eraser],
+];
 
-interface DragRect {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
+const START_COLORS: Record<Tool, string> = {
+  select: DEFAULT_TEXT_COLOR,
+  text: DEFAULT_TEXT_COLOR,
+  draw: "#1d4ed8",
+  highlight: DEFAULT_HIGHLIGHT_COLOR,
+  cover: "#ffffff",
+  rectangle: DEFAULT_SHAPE_COLOR,
+  ellipse: DEFAULT_SHAPE_COLOR,
+  line: DEFAULT_SHAPE_COLOR,
+  arrow: DEFAULT_SHAPE_COLOR,
+};
+
+const TEXT_BOX = { wPct: 35, hPct: 3 };
+
+function outlined(type: Annotation["type"]): boolean {
+  return type !== "text" && type !== "image" && type !== "highlight" && type !== "cover";
+}
+
+/** What dragging along `points` draws. */
+function shapeFrom(type: DrawnType, points: StagePoint[], page: number, color: string, thickness: number): Omit<DrawAnnotation, "id"> | Omit<ShapeAnnotation, "id"> {
+  if (type !== "draw") {
+    const [start, end] = [points[0], points.at(-1)!];
+    return {
+      type,
+      page,
+      ...dragBox(points),
+      color,
+      thickness,
+      leftward: end.xPct < start.xPct,
+      rising: end.xPct < start.xPct ? end.yPct > start.yPct : end.yPct < start.yPct,
+    };
+  }
+  const xs = points.map((p) => p.xPct);
+  const ys = points.map((p) => p.yPct);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  // Never zero, so a dot or a straight line can still be resized.
+  const [wPct, hPct] = [Math.max(Math.max(...xs) - left, 0.1), Math.max(Math.max(...ys) - top, 0.1)];
+  return {
+    type,
+    page,
+    xPct: left,
+    yPct: top,
+    wPct,
+    hPct,
+    color,
+    thickness,
+    points: points.map((p) => [(p.xPct - left) / wPct, (p.yPct - top) / hPct]),
+  };
 }
 
 export function PdfEditor() {
-  const [fileBytes, setFileBytes] = useState<ArrayBuffer | null>(null);
-  const [fileName, setFileName] = useState("");
-  const [pdfDoc, setPdfDoc] = useState<import("pdfjs-dist").PDFDocumentProxy | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [annotations, setAnnotations] = useState<Annotation[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const file = files[0];
+  const { doc, error, opening } = usePdfPreview(file);
+  const [page, setPage] = useState(0);
   const [tool, setTool] = useState<Tool>("select");
-  const [drawingRect, setDrawingRect] = useState<DragRect | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [colors, setColors] = useState(START_COLORS);
+  const [thickness, setThickness] = useState(DEFAULT_THICKNESS);
+  const [drawing, setDrawing] = useState<StagePoint[] | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const placed = useAnnotations();
+  const { items, selected } = placed;
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const dragState = useRef<{ id: string; offsetXPct: number; offsetYPct: number } | null>(null);
-  const drawStart = useRef<{ x: number; y: number } | null>(null);
+  function changeFiles(next: File[]) {
+    setFiles(next);
+    setPage(0);
+    setTool("select");
+    placed.reset([]);
+  }
 
-  async function handlePickFile(file: File) {
-    setError(null);
-    const bytes = await file.arrayBuffer();
+  function addText(at: StagePoint) {
+    const id = placed.add({
+      type: "text",
+      page,
+      ...TEXT_BOX,
+      xPct: Math.min(at.xPct, 100 - TEXT_BOX.wPct),
+      yPct: Math.min(at.yPct, 100 - TEXT_BOX.hPct),
+      text: "",
+      fontSize: 14,
+      color: colors.text,
+    });
+    placed.edit(id);
+    setTool("select");
+  }
+
+  function pickTool(next: Tool, e: MouseEvent) {
+    placed.select(null);
+    // No pointer means this came from the keyboard, so there's no page click
+    // to wait for: put one in the middle, ready to move with the arrow keys.
+    if (e.detail === 0 && next !== "select" && next !== "draw") {
+      if (next === "text") addText({ xPct: 32, yPct: 45 });
+      else placed.add(shapeFrom(next, [{ xPct: 35, yPct: 45 }, { xPct: 65, yPct: 55 }], page, colors[next], thickness));
+      return;
+    }
+    setTool(next);
+  }
+
+  function draw(points: StagePoint[], done: boolean) {
+    if (tool === "select" || tool === "text") return;
+    if (!done) return setDrawing(points);
+    setDrawing(null);
+    const shape = shapeFrom(tool, points, page, colors[tool], thickness);
+    // A click without a drag draws nothing, except a dot with the pen.
+    if (tool !== "draw" && shape.wPct < 0.5 && shape.hPct < 0.5) return;
+    placed.add(shape);
+    // The pen stays on, so a word can be written in several strokes.
+    if (tool === "draw") placed.select(null);
+    else setTool("select");
+  }
+
+  async function addImage(image: File) {
+    setImageError(null);
     try {
-      const pdfjsLib = await import("pdfjs-dist");
-      pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-        "pdfjs-dist/build/pdf.worker.min.mjs",
-        import.meta.url,
-      ).toString();
-      const doc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
-      setFileBytes(bytes);
-      setFileName(file.name);
-      setPdfDoc(doc);
-      setPageIndex(0);
-      setAnnotations([]);
-      setSelectedId(null);
+      const { dataUrl, aspect } = await toDataUrl(image);
+      const { width, height } = (await doc!.getPage(page + 1)).getViewport({ scale: 1 });
+      placed.add({ type: "image", page, ...middleOfPage(35, aspect, { width, height }), dataUrl });
+      setTool("select");
     } catch {
-      setError("Could not open this PDF. Try a different file.");
+      setImageError("Your browser can't open this picture. Save it as a JPG or PNG and try again.");
     }
   }
 
-  // Render the current page to the canvas whenever the page or document changes.
-  useEffect(() => {
-    if (!pdfDoc || !canvasRef.current) return;
-    let cancelled = false;
-    (async () => {
-      const page = await pdfDoc.getPage(pageIndex + 1);
-      const baseViewport = page.getViewport({ scale: 1 });
-      const scale = RENDER_WIDTH / baseViewport.width;
-      const viewport = page.getViewport({ scale });
-      const canvas = canvasRef.current;
-      if (!canvas || cancelled) return;
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      await page.render({ canvasContext: ctx, viewport }).promise;
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pdfDoc, pageIndex]);
-
-  function pointFromEvent(e: ReactPointerEvent): { xPct: number; yPct: number } {
-    const rect = overlayRef.current!.getBoundingClientRect();
-    return {
-      xPct: Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)),
-      yPct: Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100)),
-    };
-  }
-
-  function addAnnotation(ann: Annotation) {
-    setAnnotations((prev) => [...prev, ann]);
-    setSelectedId(ann.id);
-  }
-
-  function updateAnnotation(id: string, patch: Partial<Annotation>) {
-    setAnnotations((prev) => prev.map((a) => (a.id === id ? ({ ...a, ...patch } as Annotation) : a)));
-  }
-
-  function deleteSelected() {
-    if (!selectedId) return;
-    setAnnotations((prev) => prev.filter((a) => a.id !== selectedId));
-    setSelectedId(null);
-  }
-
-  function handleOverlayPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (tool === "select") {
-      setSelectedId(null);
-      return;
-    }
-    if (tool === "text") {
-      const { xPct, yPct } = pointFromEvent(e);
-      addAnnotation({
-        id: `a${nextId++}`,
-        type: "text",
-        page: pageIndex,
-        xPct,
-        yPct,
-        wPct: 30,
-        hPct: 4,
-        text: "New text",
-        fontSize: 16,
-        color: DEFAULT_TEXT_COLOR,
-      });
-      setTool("select");
-      return;
-    }
-    if (tool === "rectangle" || tool === "highlight") {
-      const { xPct, yPct } = pointFromEvent(e);
-      drawStart.current = { x: xPct, y: yPct };
-      setDrawingRect({ x0: xPct, y0: yPct, x1: xPct, y1: yPct });
-    }
-  }
-
-  function handleOverlayPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (dragState.current) {
-      const { xPct, yPct } = pointFromEvent(e);
-      const { id, offsetXPct, offsetYPct } = dragState.current;
-      updateAnnotation(id, {
-        xPct: Math.max(0, Math.min(100, xPct - offsetXPct)),
-        yPct: Math.max(0, Math.min(100, yPct - offsetYPct)),
-      });
-      return;
-    }
-    if (drawStart.current) {
-      const { xPct, yPct } = pointFromEvent(e);
-      setDrawingRect({ x0: drawStart.current.x, y0: drawStart.current.y, x1: xPct, y1: yPct });
-    }
-  }
-
-  function handleOverlayPointerUp() {
-    if (dragState.current) {
-      dragState.current = null;
-      return;
-    }
-    if (drawStart.current && drawingRect) {
-      const x = Math.min(drawingRect.x0, drawingRect.x1);
-      const y = Math.min(drawingRect.y0, drawingRect.y1);
-      const w = Math.abs(drawingRect.x1 - drawingRect.x0);
-      const h = Math.abs(drawingRect.y1 - drawingRect.y0);
-      if (w > 1 && h > 1) {
-        addAnnotation({
-          id: `a${nextId++}`,
-          type: tool === "highlight" ? "highlight" : "rectangle",
-          page: pageIndex,
-          xPct: x,
-          yPct: y,
-          wPct: w,
-          hPct: h,
-          color: tool === "highlight" ? DEFAULT_HIGHLIGHT_COLOR : DEFAULT_SHAPE_COLOR,
-        });
-      }
-      setTool("select");
-    }
-    drawStart.current = null;
-    setDrawingRect(null);
-  }
-
-  function handleAnnotationPointerDown(e: ReactPointerEvent, ann: Annotation) {
-    e.stopPropagation();
-    setSelectedId(ann.id);
-    const { xPct, yPct } = pointFromEvent(e);
-    dragState.current = { id: ann.id, offsetXPct: xPct - ann.xPct, offsetYPct: yPct - ann.yPct };
-  }
-
-  function handleImageFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      addAnnotation({
-        id: `a${nextId++}`,
-        type: "image",
-        page: pageIndex,
-        xPct: 35,
-        yPct: 35,
-        wPct: 30,
-        hPct: 20,
-        dataUrl: reader.result as string,
-      });
-      setTool("select");
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function handleExport() {
-    if (!fileBytes) return;
-    setExporting(true);
-    setError(null);
-    try {
-      const bytes = await exportAnnotatedPdf(fileBytes, annotations);
-      downloadBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), fileName.replace(/\.pdf$/i, "") + "-edited.pdf");
-    } catch {
-      setError("Could not export the edited PDF. Try removing the most recent annotation and exporting again.");
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  const selected = annotations.find((a) => a.id === selectedId) ?? null;
-  const pageAnnotations = annotations.filter((a) => a.page === pageIndex);
-
-  if (!pdfDoc) {
-    return (
-      <div className="flex flex-col items-center gap-4">
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          className="flex w-full max-w-md cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-neutral-200 p-10 text-center hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
-        >
-          <Upload className="text-neutral-400" size={28} />
-          <p className="text-sm text-neutral-600 dark:text-neutral-300">Click to open a PDF to edit</p>
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/pdf"
-          className="hidden"
-          onChange={(e) => e.target.files?.[0] && handlePickFile(e.target.files[0])}
-        />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-      </div>
-    );
-  }
+  const drawn = drawing && tool !== "select" && tool !== "text" ? shapeFrom(tool, drawing, page, colors[tool], thickness) : null;
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row">
-      <div className="flex flex-1 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <ToolButton icon={MousePointer2} label="Select" active={tool === "select"} onClick={() => setTool("select")} />
-          <ToolButton icon={Type} label="Text" active={tool === "text"} onClick={() => setTool("text")} />
-          <ToolButton icon={Highlighter} label="Highlight" active={tool === "highlight"} onClick={() => setTool("highlight")} />
-          <ToolButton icon={Square} label="Rectangle" active={tool === "rectangle"} onClick={() => setTool("rectangle")} />
-          <ToolButton
-            icon={ImagePlus}
-            label="Image"
-            active={tool === "image"}
-            onClick={() => imageInputRef.current?.click()}
-          />
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/png,image/jpeg"
-            className="hidden"
-            onChange={(e) => e.target.files?.[0] && handleImageFile(e.target.files[0])}
-          />
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPageIndex((p) => Math.max(0, p - 1))} disabled={pageIndex === 0}>
-              <ChevronLeft size={16} />
-            </Button>
-            <span className="text-sm text-neutral-500">
-              Page {pageIndex + 1} of {pdfDoc.numPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPageIndex((p) => Math.min(pdfDoc.numPages - 1, p + 1))}
-              disabled={pageIndex === pdfDoc.numPages - 1}
-            >
-              <ChevronRight size={16} />
-            </Button>
-          </div>
-        </div>
+    <>
+      <Uploader accept="application/pdf" files={files} onFilesChange={changeFiles} label="Drag & drop a PDF, or click to upload" />
+      <PreviewStatus opening={opening} error={error} />
 
-        <div className="relative w-full select-none overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
-          <canvas ref={canvasRef} className="block w-full" />
-          <div
-            ref={overlayRef}
-            className="absolute inset-0"
-            style={{ cursor: tool === "select" ? "default" : "crosshair" }}
-            onPointerDown={handleOverlayPointerDown}
-            onPointerMove={handleOverlayPointerMove}
-            onPointerUp={handleOverlayPointerUp}
-          >
-            {pageAnnotations.map((ann) => (
-              <AnnotationView
-                key={ann.id}
-                ann={ann}
-                selected={ann.id === selectedId}
-                onPointerDown={(e) => handleAnnotationPointerDown(e, ann)}
-              />
+      {doc && (
+        <>
+          <div role="toolbar" aria-label="Editing tools" className="sticky top-0 z-20 mt-6 flex flex-wrap items-center gap-1 border-b border-neutral-200 bg-background py-2 dark:border-neutral-800">
+            {TOOLS.map(([name, label, Icon]) => (
+              <ToolButton key={name} label={label} active={tool === name} onClick={(e) => pickTool(name, e)}>
+                <Icon size={16} />
+              </ToolButton>
             ))}
-            {drawingRect && (
-              <div
-                className="pointer-events-none absolute border-2 border-dashed border-neutral-500"
-                style={{
-                  left: `${Math.min(drawingRect.x0, drawingRect.x1)}%`,
-                  top: `${Math.min(drawingRect.y0, drawingRect.y1)}%`,
-                  width: `${Math.abs(drawingRect.x1 - drawingRect.x0)}%`,
-                  height: `${Math.abs(drawingRect.y1 - drawingRect.y0)}%`,
-                }}
-              />
-            )}
+            <ToolButton label="Picture" active={false} onClick={() => imageInput.current?.click()}>
+              <ImagePlus size={16} />
+            </ToolButton>
+            <input
+              ref={imageInput}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              tabIndex={-1}
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files?.[0]) addImage(e.target.files[0]);
+                e.target.value = "";
+              }}
+            />
+            <span className="ml-auto flex">
+              <Button variant="ghost" size="sm" aria-label="Undo" disabled={!placed.canUndo} onClick={placed.undo}>
+                <Undo2 size={16} />
+              </Button>
+              <Button variant="ghost" size="sm" aria-label="Redo" disabled={!placed.canRedo} onClick={placed.redo}>
+                <Redo2 size={16} />
+              </Button>
+            </span>
           </div>
-        </div>
+          {imageError && (
+            <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">
+              {imageError}
+            </p>
+          )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <Button size="lg" onClick={handleExport} disabled={exporting}>
-          <Download size={16} />
-          {exporting ? "Exporting…" : "Download edited PDF"}
-        </Button>
-      </div>
+          <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <PageStage
+              doc={doc}
+              page={page}
+              onPageChange={setPage}
+              label={file.name}
+              cursor={tool === "select" ? undefined : tool === "text" ? "text" : "crosshair"}
+              drawingOver={tool !== "select"}
+              onDraw={tool === "select" || tool === "text" ? undefined : draw}
+              onBackgroundClick={(at) => (tool === "text" ? addText(at) : placed.select(null))}
+            >
+              {(info) => (
+                <>
+                  <AnnotationLayer
+                    info={info}
+                    items={items.filter((item) => item.page === page)}
+                    selectedId={placed.selectedId}
+                    onSelect={placed.select}
+                    onChange={placed.change}
+                    onDelete={placed.remove}
+                    editingId={placed.editingId}
+                    onEdit={placed.edit}
+                  />
+                  {drawn && (
+                    <div className="pointer-events-none absolute" style={{ left: `${drawn.xPct}%`, top: `${drawn.yPct}%`, width: `${drawn.wPct}%`, height: `${drawn.hPct}%` }}>
+                      <ShapeView ann={{ ...drawn, id: "drawing" }} box={drawn} info={info} />
+                    </div>
+                  )}
+                </>
+              )}
+            </PageStage>
 
-      <div className="w-full shrink-0 lg:w-64">
-        {selected ? (
-          <AnnotationProperties
-            annotation={selected}
-            onChange={(patch) => updateAnnotation(selected.id, patch)}
-            onDelete={deleteSelected}
-          />
-        ) : (
-          <p className="rounded-lg border border-neutral-200 p-4 text-sm text-neutral-400 dark:border-neutral-800">
-            Select an annotation to edit its properties, or pick a tool above and click/drag on the page.
-          </p>
-        )}
+            <aside aria-label="Options" className="flex flex-col gap-4">
+              {selected ? (
+                <SelectedOptions
+                  item={selected}
+                  onChange={(patch, key) => {
+                    placed.change(selected.id, patch, `${key} ${selected.id}`);
+                    // The next one starts out looking like this one.
+                    if ("color" in patch && patch.color && selected.type !== "image") setColors({ ...colors, [selected.type]: patch.color });
+                    if ("thickness" in patch && patch.thickness) setThickness(patch.thickness);
+                  }}
+                  onEditText={() => placed.edit(selected.id)}
+                  onRemove={() => placed.remove(selected.id)}
+                  onCopyToEveryPage={doc.numPages > 1 ? () => placed.copyToEveryPage(selected.id, doc.numPages) : undefined}
+                />
+              ) : tool === "select" ? (
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                  Pick a tool above to add something, or select something on the page to change it. Double-click text to edit it.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    {tool === "text" ? "Click where the text should start." : "Drag on the page to draw."}
+                    {tool === "cover" && " This only paints over what's there. To really remove private information, use Redact PDF."}
+                  </p>
+                  <ColorField value={colors[tool]} onChange={(color) => setColors({ ...colors, [tool]: color })} />
+                  {tool !== "text" && outlined(tool) && (
+                    <RangeField label="Thickness" unit=" pt" min={1} max={20} value={thickness} onChange={setThickness} />
+                  )}
+                </>
+              )}
+            </aside>
+          </div>
+        </>
+      )}
+
+      <div className="mx-auto mt-8 max-w-2xl">
+        <ProcessFlow
+          tool="edit-pdf"
+          files={files}
+          inputs={items}
+          canRun={files.length === 1 && items.length > 0}
+          fallbackFilename="edited.pdf"
+          runLabel="Save edited PDF"
+          run={(source) => {
+            const formData = new FormData();
+            formData.append("file", source);
+            formData.append("items", JSON.stringify(items));
+            return callTool("edit-pdf", formData);
+          }}
+        />
       </div>
-    </div>
+    </>
   );
 }
 
-function ToolButton({
-  icon: Icon,
-  label,
-  active,
-  onClick,
-}: {
-  icon: typeof MousePointer2;
+function ToolButton({ label, active, onClick, children }: {
   label: string;
   active: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent) => void;
+  children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
       title={label}
-      className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm ${
-        active
-          ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900"
-          : "border-neutral-200 dark:border-neutral-800"
-      }`}
+      onClick={onClick}
+      className={cn(
+        "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        active ? "bg-primary text-white" : "hover:bg-neutral-100 dark:hover:bg-neutral-900",
+      )}
     >
-      <Icon size={15} />
-      {label}
+      {children}
+      <span className="hidden xl:inline">{label}</span>
     </button>
   );
 }
 
-function AnnotationView({
-  ann,
-  selected,
-  onPointerDown,
-}: {
-  ann: Annotation;
-  selected: boolean;
-  onPointerDown: (e: ReactPointerEvent) => void;
-}) {
-  const style: React.CSSProperties = {
-    position: "absolute",
-    left: `${ann.xPct}%`,
-    top: `${ann.yPct}%`,
-    width: `${ann.wPct}%`,
-    height: `${ann.hPct}%`,
-    cursor: "move",
-    outline: selected ? "2px solid #2563eb" : "none",
-  };
-
-  switch (ann.type) {
-    case "text":
-      return (
-        <div
-          onPointerDown={onPointerDown}
-          style={{ ...style, color: ann.color, fontSize: `${ann.fontSize * 1.1}px`, lineHeight: 1.2, overflow: "hidden" }}
-        >
-          {ann.text}
-        </div>
-      );
-    case "highlight":
-      return <div onPointerDown={onPointerDown} style={{ ...style, backgroundColor: ann.color, opacity: 0.4 }} />;
-    case "rectangle":
-      return <div onPointerDown={onPointerDown} style={{ ...style, border: `2px solid ${ann.color}` }} />;
-    case "image":
-      return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img onPointerDown={onPointerDown} src={ann.dataUrl} alt="" style={style} />
-      );
-  }
-}
-
-function AnnotationProperties({
-  annotation,
-  onChange,
-  onDelete,
-}: {
-  annotation: Annotation;
-  onChange: (patch: Partial<Annotation>) => void;
-  onDelete: () => void;
+function SelectedOptions({ item, onChange, onEditText, onRemove, onCopyToEveryPage }: {
+  item: Annotation;
+  onChange: (patch: Partial<Annotation>, key: string) => void;
+  onEditText: () => void;
+  onRemove: () => void;
+  onCopyToEveryPage?: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-      <p className="text-sm font-medium capitalize">{annotation.type}</p>
-
-      {annotation.type === "text" && (
+    <>
+      <p className="text-sm font-medium">{ANNOTATION_NAMES[item.type]}</p>
+      {item.type === "text" && (
         <>
-          <textarea
-            value={annotation.text}
-            onChange={(e) => onChange({ text: e.target.value })}
-            rows={3}
-            className="w-full rounded-lg border border-neutral-200 px-2 py-1.5 text-sm dark:border-neutral-800 dark:bg-neutral-900"
+          <Button variant="outline" size="sm" onClick={onEditText}>
+            <Type size={14} />
+            Edit text
+          </Button>
+          <RangeField label="Size" unit=" pt" min={6} max={72} value={item.fontSize} onChange={(fontSize) => onChange({ fontSize }, "size")} />
+          <SelectField
+            label="Font"
+            value={item.family ?? "sans"}
+            onChange={(family) => onChange({ family }, "font")}
+            options={[
+              ["sans", "Sans (Helvetica)"],
+              ["serif", "Serif (Times)"],
+              ["mono", "Typewriter (Courier)"],
+            ]}
           />
-          <label className="flex items-center justify-between text-xs">
-            Font size
-            <input
-              type="number"
-              min={6}
-              max={96}
-              value={annotation.fontSize}
-              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
-              className="w-16 rounded-md border border-neutral-200 px-2 py-1 dark:border-neutral-800 dark:bg-neutral-900"
-            />
-          </label>
-          <label className="flex items-center justify-between text-xs">
-            Color
-            <input type="color" value={annotation.color} onChange={(e) => onChange({ color: e.target.value })} />
-          </label>
+          <div className="flex gap-4">
+            <Checkbox checked={item.bold ?? false} onChange={(bold) => onChange({ bold }, "bold")}>
+              Bold
+            </Checkbox>
+            <Checkbox checked={item.italic ?? false} onChange={(italic) => onChange({ italic }, "italic")}>
+              Italic
+            </Checkbox>
+          </div>
         </>
       )}
-
-      {(annotation.type === "rectangle" || annotation.type === "highlight") && (
-        <label className="flex items-center justify-between text-xs">
-          Color
-          <input type="color" value={annotation.color} onChange={(e) => onChange({ color: e.target.value })} />
-        </label>
+      {item.type !== "image" && <ColorField value={item.color} onChange={(color) => onChange({ color }, "color")} />}
+      {item.type !== "text" && item.type !== "image" && outlined(item.type) && (
+        <RangeField label="Thickness" unit=" pt" min={1} max={20} value={item.thickness ?? DEFAULT_THICKNESS} onChange={(value) => onChange({ thickness: value }, "thickness")} />
       )}
-
-      <Button variant="outline" size="sm" onClick={onDelete}>
-        <Trash2 size={14} />
-        Delete
-      </Button>
-    </div>
+      <div className="flex flex-wrap gap-2">
+        {onCopyToEveryPage && (
+          <Button variant="outline" size="sm" onClick={onCopyToEveryPage}>
+            <CopyPlus size={14} />
+            Put on every page
+          </Button>
+        )}
+        <Button variant="outline" size="sm" onClick={onRemove}>
+          <Trash2 size={14} />
+          Delete
+        </Button>
+      </div>
+    </>
   );
 }
