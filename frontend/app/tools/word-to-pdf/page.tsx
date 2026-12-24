@@ -20,6 +20,8 @@ export default function WordToPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="word-to-pdf"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.pdf"
           runLabel="Convert to PDF"

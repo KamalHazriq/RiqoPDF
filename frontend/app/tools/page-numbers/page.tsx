@@ -80,6 +80,8 @@ export default function PageNumbersPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="page-numbers"
+          files={files}
           canRun={files.length === 1 && template.includes("{n}")}
           fallbackFilename="numbered.pdf"
           runLabel="Add page numbers"

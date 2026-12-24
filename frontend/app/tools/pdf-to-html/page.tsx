@@ -15,6 +15,8 @@ export default function PdfToHtmlPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-html"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.html"
           runLabel="Convert to HTML"

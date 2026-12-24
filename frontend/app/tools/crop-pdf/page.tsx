@@ -56,6 +56,8 @@ export default function CropPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="crop-pdf"
+          files={files}
           canRun={files.length === 1 && anyMargin}
           fallbackFilename="cropped.pdf"
           runLabel="Crop PDF"

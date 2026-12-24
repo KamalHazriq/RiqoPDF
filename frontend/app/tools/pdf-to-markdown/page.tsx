@@ -15,6 +15,8 @@ export default function PdfToMarkdownPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-markdown"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.md"
           runLabel="Convert to Markdown"

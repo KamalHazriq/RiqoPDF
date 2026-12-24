@@ -18,6 +18,8 @@ export default function RepairPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="repair-pdf"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="repaired.pdf"
           runLabel="Repair PDF"

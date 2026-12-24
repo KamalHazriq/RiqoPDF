@@ -15,6 +15,8 @@ export default function PdfToExcelPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-excel"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.xlsx"
           runLabel="Convert to Excel"

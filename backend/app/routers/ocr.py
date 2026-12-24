@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -18,7 +18,7 @@ LANGUAGES = {
 
 
 @router.post("/ocr-pdf")
-async def ocr_pdf(file: UploadFile = File(...), language: str = Form("eng")):
+def ocr_pdf(file: UploadFile = File(...), language: str = Form("eng")):
     """Runs Tesseract (via ocrmypdf) over a scanned/image PDF and embeds an
     invisible, searchable text layer — CPU-only, no GPU dependency, so it
     stays deployable on Render's free tier."""
@@ -30,7 +30,7 @@ async def ocr_pdf(file: UploadFile = File(...), language: str = Form("eng")):
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
     out_path = job_dir / "searchable.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         ocrmypdf.ocr(
@@ -44,9 +44,12 @@ async def ocr_pdf(file: UploadFile = File(...), language: str = Form("eng")):
     except ocrmypdf.exceptions.PriorOcrFoundError:
         delete_job_dir(job_dir)
         raise HTTPException(400, "This PDF already has a text layer on every page.")
-    except ocrmypdf.exceptions.EncryptedPdfError:
+    except ocrmypdf.exceptions.DigitalSignatureError:
         delete_job_dir(job_dir)
-        raise HTTPException(400, "This PDF is password-protected. Unlock it first.")
+        raise HTTPException(400, "This PDF is digitally signed, and adding a text layer would break the signature.")
+    except ocrmypdf.exceptions.MissingDependencyError as exc:
+        delete_job_dir(job_dir)
+        raise HTTPException(503, "OCR isn't available: Tesseract isn't fully installed on this server.") from exc
     except Exception as exc:
         delete_job_dir(job_dir)
         raise HTTPException(400, f"Could not OCR this PDF: {exc}") from exc

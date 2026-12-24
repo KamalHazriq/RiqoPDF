@@ -1,10 +1,13 @@
+from pathlib import Path
+
 import fitz  # PyMuPDF
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from PIL import Image
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf, save_upload
 
 router = APIRouter()
 
@@ -24,8 +27,27 @@ def _anchor_rect(page_rect: fitz.Rect, box_w: float, box_h: float, position: str
     return fitz.Rect(x, y, x + box_w, y + box_h)
 
 
+def _fade_image(src: Path, out: Path, opacity: float) -> None:
+    """Bake the opacity into the image; PyMuPDF's insert_image ignores `alpha`."""
+    with Image.open(src) as img:
+        rgba = img.convert("RGBA")
+    rgba.putalpha(rgba.getchannel("A").point(lambda a: round(a * opacity)))
+    rgba.save(out)
+
+
+def _insert_text(page: fitz.Page, box: fitz.Rect, text: str, fontsize: float, rotation: int, opacity: float) -> None:
+    """Shrink the text until it fits: insert_textbox draws nothing at all, and
+    raises nothing, when it doesn't."""
+    while page.insert_textbox(
+        box, text, fontsize=fontsize, color=(0.5, 0.5, 0.5), rotate=rotation, align=1, fill_opacity=opacity
+    ) < 0:
+        fontsize -= 1
+        if fontsize < 4:
+            raise HTTPException(400, "That watermark text is too long to fit. Try something shorter.")
+
+
 @router.post("/watermark")
-async def watermark_pdf(
+def watermark_pdf(
     file: UploadFile = File(...),
     watermark_type: str = Form("text"),  # "text" | "image"
     text: str = Form(""),
@@ -47,7 +69,7 @@ async def watermark_pdf(
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))
@@ -55,7 +77,9 @@ async def watermark_pdf(
         img_path = None
         if watermark_type == "image" and image is not None:
             img_path = job_dir / "watermark_img"
-            await save_upload(image, img_path)
+            save_upload(image, img_path)
+            faded_path = job_dir / "watermark_faded.png"
+            _fade_image(img_path, faded_path, opacity)
 
         for page in doc:
             rect = page.rect
@@ -65,21 +89,17 @@ async def watermark_pdf(
                     for gx in range(0, int(rect.width), int(box_w)):
                         for gy in range(0, int(rect.height), int(box_h)):
                             box = fitz.Rect(gx, gy, gx + box_w, gy + box_h)
-                            page.insert_textbox(
-                                box, text, fontsize=20, color=(0.5, 0.5, 0.5),
-                                rotate=rotation, align=1, fill_opacity=opacity,
-                            )
+                            _insert_text(page, box, text, 20, rotation, opacity)
                 else:
                     box_w, box_h = min(rect.width - 2 * MARGIN, 320), 80
+                    if rotation % 180:
+                        box_w, box_h = box_h, min(rect.height - 2 * MARGIN, 320)
                     box = _anchor_rect(rect, box_w, box_h, position)
-                    page.insert_textbox(
-                        box, text, fontsize=28, color=(0.5, 0.5, 0.5),
-                        rotate=rotation, align=1, fill_opacity=opacity,
-                    )
+                    _insert_text(page, box, text, 28, rotation, opacity)
             else:
                 img_w, img_h = rect.width * 0.3, rect.height * 0.3
                 box = _anchor_rect(rect, img_w, img_h, position)
-                page.insert_image(box, filename=str(img_path), alpha=opacity, rotate=rotation, keep_proportion=True)
+                page.insert_image(box, filename=str(faded_path), rotate=rotation, keep_proportion=True)
 
         out_path = job_dir / "watermarked.pdf"
         doc.save(out_path)

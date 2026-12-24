@@ -115,6 +115,8 @@ export default function WatermarkPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="watermark"
+          files={files}
           canRun={canRun}
           fallbackFilename="watermarked.pdf"
           runLabel="Add watermark"

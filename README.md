@@ -6,8 +6,8 @@ system design. This repo currently implements:
 
 - **Phase 1:** Merge (drag to reorder files before combining), Split,
   Compress (3 presets, plus a custom target-size mode that iteratively
-  compresses until the file fits), Rotate, Organize (delete pages),
-  JPG→PDF, and PDF→JPG.
+  compresses until the file fits), Rotate, Organize (page previews: drag to
+  reorder, rotate, duplicate, or delete), JPG→PDF, and PDF→JPG.
 - **Phase 2:** Word/Excel/PowerPoint→PDF, PDF→Word/Excel/PowerPoint,
   PDF→HTML, PDF→Markdown.
 - **Phase 3:** Watermark, Sign PDF, Redact PDF, PDF Forms, and a full
@@ -17,6 +17,19 @@ system design. This repo currently implements:
 - **OCR PDF:** scanned/image PDF → searchable PDF via Tesseract (English,
   Malay, Chinese, Japanese), run through `ocrmypdf`. CPU-only by design —
   see `SESSION_NOTES.md` for why a GPU OCR model wasn't used instead.
+
+Every tool also:
+
+- **Warns before it runs** if the file has something the tool would change:
+  digital signatures, fillable fields, encryption, or fonts that aren't
+  embedded. The check happens in the browser.
+- **Never touches your original.** Results are named after it
+  (`contract.pdf` → `contract-rotated.pdf`).
+- **Offers a receipt**: a text file with the SHA-256 of the originals and the
+  result. It's made on your device and stored nowhere.
+
+Sign PDF places a picture of a signature. It's for low-stakes paperwork, not a
+certified or qualified electronic signature.
 
 PDF→PowerPoint rebuilds real, editable text boxes and preserves embedded
 images at their original positions instead of flattening each page into
@@ -57,10 +70,23 @@ pip install -r requirements-dev.txt
 pytest tests/ -v
 ```
 
-Exercises all 25 tool routes against real generated fixture files (PDFs,
+`test_routes.py` exercises all 25 tool routes against real generated fixture files (PDFs,
 docx/xlsx/pptx, images) via FastAPI's in-process `TestClient` — no server
 needs to be running. Requires the same system binaries as local dev
 (LibreOffice, Ghostscript, Tesseract, qpdf) for full coverage.
+`test_output_contents.py` opens the results and checks what's inside: redacted
+text and deleted pages are really gone, images survive compression, and so on.
+
+**Tests** (frontend):
+
+```bash
+cd frontend
+npx playwright install chromium
+npx playwright test
+```
+
+Checks the browser-side engines on real PDFs, then runs Organize PDF from
+upload to download in Chromium. The backend isn't needed.
 
 CI (`.github/workflows/ci.yml`) runs these plus lint, type-check, the production
 build, and dependency audits on every pull request; Dependabot opens weekly

@@ -39,6 +39,8 @@ export default function SplitPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="split-pdf"
+          files={files}
           canRun={canRun}
           fallbackFilename={mode === "every-page" ? "split_pages.zip" : "split.pdf"}
           runLabel="Split PDF"

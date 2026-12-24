@@ -22,6 +22,12 @@ export default function SignPdfPage() {
 
   return (
     <ToolPageShell title="Sign PDF" description="Draw or upload a signature and place it on a page.">
+      <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <strong className="font-medium">For everyday, low-stakes paperwork.</strong> This adds a picture of your
+        signature. It doesn&apos;t verify who signed or lock the file against changes, so check what the other side
+        accepts before using it for contracts, legal, or government documents.
+      </p>
+
       <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
 
       <div className="mt-6 flex flex-col gap-4">
@@ -91,6 +97,8 @@ export default function SignPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="sign-pdf"
+          files={files}
           canRun={files.length === 1 && signatureFile !== null}
           fallbackFilename="signed.pdf"
           runLabel="Sign PDF"

@@ -1,3 +1,5 @@
+import type { PDFDocumentProxy } from "pdfjs-dist";
+
 let workerConfigured = false;
 
 async function loadPdfjs() {
@@ -12,6 +14,26 @@ async function loadPdfjs() {
   return pdfjsLib;
 }
 
+/** Open a PDF for previews. Call `destroy()` on the result when done with it. */
+export async function openPdfForPreview(file: File): Promise<PDFDocumentProxy> {
+  const pdfjsLib = await loadPdfjs();
+  return pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+}
+
+/** Render one page (1-based) to a data URL whose longest side is `maxSize` pixels. */
+export async function renderPageImage(doc: PDFDocumentProxy, pageNumber: number, maxSize: number): Promise<string> {
+  const page = await doc.getPage(pageNumber);
+  const { width, height } = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: maxSize / Math.max(width, height) });
+  const canvas = document.createElement("canvas");
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  const canvasContext = canvas.getContext("2d");
+  if (!canvasContext) throw new Error("Canvas isn't available");
+  await page.render({ canvasContext, viewport }).promise;
+  return canvas.toDataURL("image/png");
+}
+
 const cache = new WeakMap<File, Promise<string | null>>();
 
 /** Renders a PDF's first page to a small data-URL thumbnail, cached per File instance. */
@@ -21,22 +43,8 @@ export function getPdfThumbnail(file: File): Promise<string | null> {
 
   const promise = (async () => {
     try {
-      const pdfjsLib = await loadPdfjs();
-      const bytes = await file.arrayBuffer();
-      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
-      const page = await doc.getPage(1);
-      const viewport = page.getViewport({ scale: 1 });
-      const scale = 96 / Math.max(viewport.width, viewport.height);
-      const scaledViewport = page.getViewport({ scale });
-
-      const canvas = document.createElement("canvas");
-      canvas.width = scaledViewport.width;
-      canvas.height = scaledViewport.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-
-      await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
-      const url = canvas.toDataURL("image/png");
+      const doc = await openPdfForPreview(file);
+      const url = await renderPageImage(doc, 1, 96);
       doc.destroy();
       return url;
     } catch (err) {

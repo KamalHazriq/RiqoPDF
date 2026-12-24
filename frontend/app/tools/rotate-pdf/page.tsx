@@ -41,6 +41,8 @@ export default function RotatePdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="rotate-pdf"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="rotated.pdf"
           runLabel="Rotate PDF"

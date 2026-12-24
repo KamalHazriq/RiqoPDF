@@ -3,12 +3,26 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, Download, Loader2, XCircle } from "lucide-react";
+import { FileChecks } from "@/components/file-checks";
+import { ResultReceipt } from "@/components/result-receipt";
 import { Button } from "@/components/ui/button";
 import { ApiError, downloadBlob, filenameFromDisposition } from "@/lib/api";
+import { outputFilename } from "@/lib/filenames";
 
 type Stage = "idle" | "processing" | "done" | "error";
 
+interface Result {
+  blob: Blob;
+  filename: string;
+  response: Response;
+  finishedAt: Date;
+}
+
 interface ProcessFlowProps {
+  /** Tool slug, as in tools-catalog. */
+  tool: string;
+  /** The files being processed: checked before the run, and used to name the result. */
+  files: File[];
   canRun: boolean;
   run: () => Promise<Response>;
   fallbackFilename: string;
@@ -18,15 +32,22 @@ interface ProcessFlowProps {
 }
 
 export function ProcessFlow({
+  tool,
+  files,
   canRun,
   run,
   fallbackFilename,
   runLabel = "Process",
   renderResultInfo,
 }: ProcessFlowProps) {
-  const [stage, setStage] = useState<Stage>("idle");
+  const [lastRun, setLastRun] = useState<{ stage: Stage; files: File[] }>({ stage: "idle", files });
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ blob: Blob; filename: string; response: Response } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+
+  // A finished or failed run belongs to the files it ran on. Once those
+  // change, go back to the start instead of offering the old download.
+  const stage = lastRun.files === files ? lastRun.stage : "idle";
+  const setStage = (next: Stage) => setLastRun({ stage: next, files });
 
   async function handleRun() {
     setStage("processing");
@@ -34,7 +55,12 @@ export function ProcessFlow({
     try {
       const res = await run();
       const blob = await res.blob();
-      setResult({ blob, filename: filenameFromDisposition(res, fallbackFilename), response: res });
+      setResult({
+        blob,
+        filename: outputFilename(files[0]?.name, filenameFromDisposition(res, fallbackFilename)),
+        response: res,
+        finishedAt: new Date(),
+      });
       setStage("done");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
@@ -44,6 +70,7 @@ export function ProcessFlow({
 
   return (
     <div className="flex flex-col gap-4">
+      <FileChecks tool={tool} files={files} />
       <AnimatePresence mode="wait">
         {stage === "idle" && (
           <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -84,10 +111,11 @@ export function ProcessFlow({
             <CheckCircle2 className="text-green-600" size={32} />
             <p className="text-sm font-medium">Your file is ready</p>
             {renderResultInfo?.(result.response)}
-            <Button onClick={() => downloadBlob(result.blob, result.filename)}>
-              <Download size={16} />
-              Download {result.filename}
+            <Button className="max-w-full" onClick={() => downloadBlob(result.blob, result.filename)}>
+              <Download size={16} className="shrink-0" />
+              <span className="truncate">Download {result.filename}</span>
             </Button>
+            <ResultReceipt tool={tool} originals={files} result={result} />
             <button
               type="button"
               onClick={() => setStage("idle")}

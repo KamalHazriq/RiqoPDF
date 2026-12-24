@@ -12,7 +12,7 @@ ALLOWED_EXT = (".jpg", ".jpeg", ".png")
 
 
 @router.post("/jpg-to-pdf")
-async def jpg_to_pdf(files: list[UploadFile] = File(...)):
+def jpg_to_pdf(files: list[UploadFile] = File(...)):
     if not files:
         raise HTTPException(400, "Upload at least one image")
     for f in files:
@@ -24,7 +24,7 @@ async def jpg_to_pdf(files: list[UploadFile] = File(...)):
         images = []
         for i, upload in enumerate(files):
             img_path = job_dir / f"in_{i}{upload.filename[upload.filename.rfind('.'):]}"
-            await save_upload(upload, img_path)
+            save_upload(upload, img_path)
             img = Image.open(img_path).convert("RGB")
             images.append(img)
 

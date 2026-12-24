@@ -101,7 +101,10 @@ export function Uploader({
           accept={accept}
           multiple={multiple}
           className="hidden"
-          onChange={(e) => addFiles(e.target.files)}
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = ""; // Otherwise picking a file you just removed does nothing.
+          }}
         />
       </div>
 

@@ -14,7 +14,7 @@ export default function RedactPdfPage() {
   return (
     <ToolPageShell
       title="Redact PDF"
-      description="Permanently remove every occurrence of a piece of text — the underlying content is deleted, not just covered."
+      description="Permanently remove a piece of text from the pages, comments, form fields, bookmarks, links, and document details. It's deleted, not just covered."
     >
       <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
 
@@ -28,6 +28,9 @@ export default function RedactPdfPage() {
             placeholder="e.g. Social Security Number"
             className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
           />
+          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+            Words inside scanned pages or pictures can&apos;t be found this way. Run OCR PDF first, then redact.
+          </p>
         </div>
         <div>
           <p className="mb-2 text-sm font-medium">Pages (leave empty to search every page)</p>
@@ -43,6 +46,8 @@ export default function RedactPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="redact-pdf"
+          files={files}
           canRun={files.length === 1 && searchText.trim().length > 0}
           fallbackFilename="redacted.pdf"
           runLabel="Redact PDF"
@@ -54,9 +59,21 @@ export default function RedactPdfPage() {
             return callTool("redact-pdf", formData);
           }}
           renderResultInfo={(res) => {
-            const count = res.headers.get("x-redaction-count");
+            const count = Number(res.headers.get("x-redaction-count"));
+            const attachments = Number(res.headers.get("x-unchecked-attachments"));
             if (!count) return null;
-            return <p className="text-sm text-neutral-500">{count} occurrence(s) redacted</p>;
+            return (
+              <div className="flex flex-col items-center gap-1 text-center">
+                <p className="text-sm text-neutral-500">
+                  Removed from {count} {count === 1 ? "place" : "places"}. Look through the file before you share it.
+                </p>
+                {attachments > 0 && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                    This PDF has {attachments} attached {attachments === 1 ? "file" : "files"}, which we didn&apos;t search.
+                  </p>
+                )}
+              </div>
+            );
           }}
         />
       </div>

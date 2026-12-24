@@ -4,20 +4,20 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf, save_upload
 
 router = APIRouter()
 
 
 @router.post("/protect-pdf")
-async def protect_pdf(file: UploadFile = File(...), password: str = Form(...)):
+def protect_pdf(file: UploadFile = File(...), password: str = Form(...)):
     require_pdf(file.filename)
     if len(password) < 4:
         raise HTTPException(400, "Password must be at least 4 characters")
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))
@@ -42,11 +42,11 @@ async def protect_pdf(file: UploadFile = File(...), password: str = Form(...)):
 
 
 @router.post("/unlock-pdf")
-async def unlock_pdf(file: UploadFile = File(...), password: str = Form(...)):
+def unlock_pdf(file: UploadFile = File(...), password: str = Form(...)):
     require_pdf(file.filename)
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_upload(file, src)  # not save_pdf: a locked file is the expected input
 
     try:
         doc = fitz.open(str(src))

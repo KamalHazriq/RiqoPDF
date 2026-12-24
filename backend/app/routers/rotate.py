@@ -4,13 +4,13 @@ from pypdf import PdfReader, PdfWriter
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import parse_page_indices, require_pdf, save_upload
+from ..utils import parse_page_indices, require_pdf, save_pdf
 
 router = APIRouter()
 
 
 @router.post("/rotate-pdf")
-async def rotate_pdf(
+def rotate_pdf(
     file: UploadFile = File(...),
     degrees: int = Form(90),
     pages: str = Form(""),  # empty = all pages, e.g. '1,3,5-7' = selected pages
@@ -21,18 +21,18 @@ async def rotate_pdf(
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         reader = PdfReader(str(src))
         page_count = len(reader.pages)
         target_indices = set(parse_page_indices(pages, page_count)) if pages else set(range(page_count))
 
-        writer = PdfWriter()
-        for i, page in enumerate(reader.pages):
-            if i in target_indices:
-                page.rotate(degrees)
-            writer.add_page(page)
+        # Clone the whole document rather than copying pages across, so form
+        # fields, bookmarks and metadata survive.
+        writer = PdfWriter(clone_from=reader)
+        for i in target_indices:
+            writer.pages[i].rotate(degrees)
 
         out_path = job_dir / "rotated.pdf"
         with open(out_path, "wb") as f:

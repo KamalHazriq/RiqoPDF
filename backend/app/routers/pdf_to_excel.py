@@ -5,18 +5,18 @@ from openpyxl import Workbook
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
 
 @router.post("/pdf-to-excel")
-async def pdf_to_excel(file: UploadFile = File(...)):
+def pdf_to_excel(file: UploadFile = File(...)):
     """Detects tables per page where possible; otherwise falls back to one text line per row."""
     require_pdf(file.filename)
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))
