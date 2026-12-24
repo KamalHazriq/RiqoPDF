@@ -27,6 +27,8 @@ jobs:
       - run: npm ci
       - run: npx eslint .
       - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
       # Same env as the Pages deploy, so a build that would break production
       # (basePath, static export) fails here first.
       - run: npm run build

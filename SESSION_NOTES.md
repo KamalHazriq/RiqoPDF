@@ -5,6 +5,66 @@ pick up next. Newest session first.
 
 ---
 
+## Session 7 — 2026-12-24 · Gap check against an "iLovePDF Premium replacement" prompt
+
+Compared the app with a build-from-scratch prompt for a local iLovePDF Premium
+replacement, by running each requirement instead of reading for it. The tools
+were all there. Several returned a 200 with a wrong or leaky file, which the
+status-code-only tests couldn't see.
+
+### Fixed: privacy
+- **Deleted pages stayed in the file** (Organize and Split, browser and
+  backend). Any link to a removed page, so any table of contents, pulled its
+  content along. Browser: `lib/pdf-pages.ts` replaces pdf-lib's `copyPages`.
+  Backend: `app/pages.py`, using pikepdf.
+- **Redact only cleaned the page.** The text survived in bookmarks, comments,
+  form fields, link targets, and metadata. `app/redaction.py` now covers those,
+  then re-opens the result and returns a 422 instead of a file if any is left.
+
+### Fixed: wrong output
+- Custom-size Compress turned every image black or to noise: it stored JPEG
+  data without setting the image's filter.
+- Compress returned one blank page for a password-protected PDF, and could
+  return a file bigger than the original.
+- Organize's `order` was sorted before use, so reordering did nothing.
+- Image watermarks ignored opacity. Long or rotated text watermarks could land
+  off the page (browser) or not be drawn (backend).
+- Rotate (backend) dropped form fields.
+
+### Fixed: robustness
+- Tool routes blocked the event loop, so `/api/health` hung during a
+  conversion. They now run in worker threads, still one at a time: PyMuPDF
+  isn't thread-safe and the free tier has little memory.
+- A page range like `1-999999999999` could exhaust memory or freeze the tab.
+- Missing LibreOffice or a timeout was a bare 500.
+- Result headers weren't exposed cross-origin, so a one-page PDF→JPG from the
+  live site was saved as `pages.zip`.
+- Re-picking a file you'd just removed did nothing.
+
+### Added from the prompt
+- Visual Organize PDF: previews, drag or buttons, rotate, duplicate, undo.
+- Warnings before a run (signatures, form fields, encryption, missing fonts).
+- Result names based on the original, and an optional SHA-256 receipt.
+- A low-stakes notice on Sign PDF.
+- Frontend tests (Playwright), in CI. Closes part of debt #4.
+
+### Deliberately not taken from the prompt
+- **PostgreSQL, a stored file library, version history, expiry, backup, and an
+  event log.** They need files to be kept. "Nothing is stored" is the product's
+  main promise (`PRODUCT.md`), so this is the owner's call.
+- **Inviting signers and recording consent.** Needs email delivery, stored
+  documents, and some form of identity.
+
+### Known limits
+- Merge, Split, and Organize still leave form fields uneditable in the result.
+  Users are now told first.
+- Text watermarks, page numbers, and Edit PDF only draw Latin text. Watermark
+  and Page Numbers now say so.
+- Redact can't read text inside images, and doesn't search attached files. The
+  page says both.
+
+---
+
 ## Session 6 — 2026-10-06 · Dependency/security sweep, rate-limiter rewrite, CI
 
 Open-ended "scan, update, improve anything" pass. Started with a health scan
