@@ -51,7 +51,8 @@ status-code-only tests couldn't see.
 ### Deliberately not taken from the prompt
 - **PostgreSQL, a stored file library, version history, expiry, backup, and an
   event log.** They need files to be kept. "Nothing is stored" is the product's
-  main promise (`PRODUCT.md`), so this is the owner's call.
+  main promise (`PRODUCT.md`). Asked the owner, who decided on 2026-12-24 to
+  keep the app store-nothing.
 - **Inviting signers and recording consent.** Needs email delivery, stored
   documents, and some form of identity.
 
