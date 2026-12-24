@@ -56,9 +56,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ghostscript libreoffice-writer libreoffice-calc libreoffice-impress \
-            qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-msa \
-            tesseract-ocr-chi-sim tesseract-ocr-jpn
+            ghostscript libreoffice-writer libreoffice-calc libreoffice- \
+            impress qpdf tesseract-ocr tesseract-ocr-eng tesseract-ocr-msa \
+            tesseract-ocr-chi-sim tesseract-ocr-chi-tra tesseract-ocr-jpn \
+            tesseract-ocr-kor tesseract-ocr-tam tesseract-ocr-ind tesseract- \
+            ocr-ara tesseract-ocr-hin tesseract-ocr-tha tesseract-ocr-vie \
+            tesseract-ocr-fra tesseract-ocr-deu tesseract-ocr-spa tesseract- \
+            ocr-por tesseract-ocr-ita fonts-liberation fonts-crosextra-carlito \
+            fonts-crosextra-caladea fonts-dejavu-core fonts-noto-core fonts- \
+            noto-cjk
       - run: pip install -r requirements-dev.txt pip-audit
       - run: python -m pytest -q
       # CVE-2026-137940 (Pillow): no fixed release yet. It only affects code

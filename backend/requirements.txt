@@ -1,7 +1,9 @@
 fastapi==0.142.2
 uvicorn[standard]==0.54.0
 pypdf==7.4.2
-PyMuPDF==1.25.1
+# 2.x pulls in an AI layout package (onnxruntime) this app doesn't use.
+PyMuPDF==1.27.2.3
+pdf2docx==0.5.13
 Pillow==13.0.0
 python-multipart==0.0.32
 python-docx==1.1.2

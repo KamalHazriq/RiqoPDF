@@ -17,10 +17,12 @@ from .routers import (
     organize,
     page_numbers,
     pdf_to_excel,
+    pdf_to_html,
     pdf_to_jpg,
     pdf_to_markdown,
     pdf_to_powerpoint,
     pdf_to_word,
+    pdfa,
     protect,
     redact,
     repair,
@@ -64,6 +66,8 @@ app.add_middleware(
         "X-Recovered-Pages",
         "X-Redaction-Count",
         "X-Unchecked-Attachments",
+        "X-Scanned-Pages",
+        "Retry-After",
     ],
 )
 
@@ -91,6 +95,7 @@ tools.include_router(organize.router, tags=["organize"])
 tools.include_router(jpg_to_pdf.router, tags=["jpg-to-pdf"])
 tools.include_router(pdf_to_jpg.router, tags=["pdf-to-jpg"])
 tools.include_router(convert.router, tags=["convert"])
+tools.include_router(pdf_to_html.router, tags=["pdf-to-html"])
 tools.include_router(pdf_to_markdown.router, tags=["pdf-to-markdown"])
 tools.include_router(pdf_to_word.router, tags=["pdf-to-word"])
 tools.include_router(pdf_to_excel.router, tags=["pdf-to-excel"])
@@ -104,6 +109,7 @@ tools.include_router(crop_pages.router, tags=["crop"])
 tools.include_router(page_numbers.router, tags=["page-numbers"])
 tools.include_router(repair.router, tags=["repair"])
 tools.include_router(ocr.router, tags=["ocr"])
+tools.include_router(pdfa.router, tags=["pdfa"])
 
 app.include_router(tools)
 

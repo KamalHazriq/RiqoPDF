@@ -1,5 +1,10 @@
 FROM python:3.12-slim
 
+# --no-install-recommends leaves LibreOffice without fonts, so they're listed
+# here: Liberation, Carlito and Caladea match Arial/Times/Courier, Calibri and
+# Cambria letter for letter, and Noto covers other scripts. Without them
+# layouts shift and Chinese or Japanese text vanishes from converted files.
+# Tesseract's languages must match app/languages.py.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ghostscript \
     libreoffice-writer \
@@ -10,7 +15,26 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr-eng \
     tesseract-ocr-msa \
     tesseract-ocr-chi-sim \
+    tesseract-ocr-chi-tra \
     tesseract-ocr-jpn \
+    tesseract-ocr-kor \
+    tesseract-ocr-tam \
+    tesseract-ocr-ind \
+    tesseract-ocr-ara \
+    tesseract-ocr-hin \
+    tesseract-ocr-tha \
+    tesseract-ocr-vie \
+    tesseract-ocr-fra \
+    tesseract-ocr-deu \
+    tesseract-ocr-spa \
+    tesseract-ocr-por \
+    tesseract-ocr-ita \
+    fonts-liberation \
+    fonts-crosextra-carlito \
+    fonts-crosextra-caladea \
+    fonts-dejavu-core \
+    fonts-noto-core \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
