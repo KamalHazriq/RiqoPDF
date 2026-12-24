@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { callTool } from "@/lib/api";
 import { toFormData } from "@/lib/form-data";
 import { IMAGE_ACCEPT } from "@/lib/images";
-import { WHOLE_PHOTO, findPaper, loadPhoto, makePage, toJpeg, type Corners, type Look } from "@/lib/scan";
+import { WHOLE_PHOTO, findPaper, loadPhoto, makePage, toJpeg, type Corners, type Look, type PaperSize } from "@/lib/scan";
 import { cn } from "@/lib/utils";
 
 interface Scan {
@@ -24,8 +24,8 @@ interface Scan {
 }
 
 const LOOKS = [
-  ["color", "Clean colour"],
-  ["grey", "Greyscale"],
+  ["color", "Clean color"],
+  ["grey", "Grayscale"],
   ["ink", "Black and white"],
   ["photo", "Untouched"],
 ] as const;
@@ -43,6 +43,7 @@ export default function ScanToPdfPage() {
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const selected = scans.find((scan) => scan.id === selectedId) ?? null;
+  const paper = pageSize === "fit" ? undefined : pageSize;
   // ProcessFlow names the result after this and counts it as the input.
   const [source] = useState(() => [new File([], "scan.pdf")]);
 
@@ -112,7 +113,7 @@ export default function ScanToPdfPage() {
                 </Button>
               )}
             </div>
-            <PagePicture scan={selected} className="max-h-[28rem] self-start" />
+            <PagePicture scan={selected} paper={paper} className="max-h-[28rem] self-start" />
           </div>
         </div>
       )}
@@ -129,7 +130,7 @@ export default function ScanToPdfPage() {
                   onClick={() => setSelectedId(scan.id)}
                   className="flex aspect-square w-full items-center justify-center rounded-t-xl p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <PagePicture scan={scan} className="max-h-full" />
+                  <PagePicture scan={scan} paper={paper} className="max-h-full" />
                 </button>
                 <div className="flex items-center justify-center pb-2">
                   <TileButton label={`Move page ${i + 1} earlier`} disabled={i === 0} onClick={() => move(i, -1)}>
@@ -172,7 +173,7 @@ export default function ScanToPdfPage() {
               runLabel={`Create PDF with ${scans.length} ${scans.length === 1 ? "page" : "pages"}`}
               run={async () => {
                 const files: File[] = [];
-                for (const scan of scans) files.push(await toJpeg(await makePage(scan.photo, scan.corners, scan.look, scan.turns), "page.jpg"));
+                for (const scan of scans) files.push(await toJpeg(makePage(scan.photo, scan.corners, scan.look, scan.turns, paper), "page.jpg"));
                 return callTool("scan-to-pdf", toFormData({ files, page_size: pageSize }));
               }}
               renderResultInfo={() => (
@@ -211,25 +212,27 @@ function PhotoInput({ label, onPick, ...props }: { label: string; onPick: (files
 }
 
 /** The finished page, a moment after the last change. */
-function PagePicture({ scan, className }: { scan: Scan; className?: string }) {
+function PagePicture({ scan, paper, className }: { scan: Scan; paper?: PaperSize; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const { photo, corners, look, turns } = scan;
   useEffect(() => {
     let cancelled = false;
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => {
       // A small copy is enough to look at, and fast enough to follow a drag.
-      const shrink = Math.min(1, 700 / Math.max(photo.width, photo.height));
+      const shrink = Math.min(1, 1100 / Math.max(photo.width, photo.height));
       const small = document.createElement("canvas");
       [small.width, small.height] = [photo.width * shrink, photo.height * shrink];
-      small.getContext("2d")!.drawImage(photo, 0, 0, small.width, small.height);
-      const page = await makePage(small, corners, look, turns);
+      const context = small.getContext("2d")!;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(photo, 0, 0, small.width, small.height);
+      const page = makePage(small, corners, look, turns, paper);
       if (!cancelled) setUrl(page.toDataURL("image/jpeg", 0.85));
     }, 80);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [photo, corners, look, turns]);
+  }, [photo, corners, look, turns, paper]);
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={url} alt="The finished page" className={cn("max-w-full border border-neutral-200 object-contain dark:border-neutral-700", className)} />

@@ -30,10 +30,18 @@ function union(a: ViewBox, b: ViewBox): ViewBox {
   };
 }
 
+/** How far along its line each character starts, going by a typical font. */
+function lineMeter(text: string, context: CanvasRenderingContext2D): (index: number) => number {
+  const total = context.measureText(text).width || 1;
+  return (index) => context.measureText(text.slice(0, index)).width / total;
+}
+
 /** Every word in the document, in reading order, and where it is. */
 export async function readWords(doc: PDFDocumentProxy): Promise<Word[]> {
   const { Util } = await loadPdfjs();
   const words: Word[] = [];
+  const context = document.createElement("canvas").getContext("2d")!;
+  context.font = "100px Helvetica, Arial, sans-serif";
   for (let page = 0; page < doc.numPages; page++) {
     const proxy = await doc.getPage(page + 1);
     const viewport = proxy.getViewport({ scale: 1 });
@@ -61,8 +69,9 @@ export async function readWords(doc: PDFDocumentProxy): Promise<Word[]> {
           hPct: ((Math.max(...ys) - top) / viewport.height) * 100,
         };
       };
+      const shareAt = lineMeter(item.str, context);
       for (const match of item.str.matchAll(/\S+/g)) {
-        const [from, to] = [match.index / item.str.length, (match.index + match[0].length) / item.str.length];
+        const [from, to] = [shareAt(match.index), shareAt(match.index + match[0].length)];
         const last = words.at(-1);
         if (unfinished && match.index === 0 && last) {
           Object.assign(last, union(last, boxOf(from, to)), { text: last.text + match[0].normalize("NFKC") });
@@ -108,7 +117,8 @@ export function compareWords(before: Word[], after: Word[]): Change[] | null {
   return changes;
 }
 
-const textOf = (words: Word[]) => words.map((word) => word.text).join(" ");
+/** Symbol fonts use private character codes, mostly for bullets, that nothing else can show. */
+const textOf = (words: Word[]) => words.map((word) => word.text.replace(/[\ue000-\uf8ff]/g, "•")).join(" ");
 
 export function describeChange({ kind, before, after }: Change): { before: string; after: string; label: string } {
   return { before: textOf(before), after: textOf(after), label: { added: "Added", removed: "Removed", changed: "Changed" }[kind] };

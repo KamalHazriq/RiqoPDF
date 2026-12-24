@@ -321,12 +321,12 @@ function ToolButton({ label, active, onClick, children }: {
       title={label}
       onClick={onClick}
       className={cn(
-        "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        "flex h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         active ? "bg-primary text-white" : "hover:bg-neutral-100 dark:hover:bg-neutral-900",
       )}
     >
       {children}
-      <span className="hidden xl:inline">{label}</span>
+      <span className="hidden lg:inline">{label}</span>
     </button>
   );
 }

@@ -173,7 +173,9 @@ test.describe("forms", () => {
     const filled = await run("pdf-forms", { file: toFile(form), values: JSON.stringify(answers), finalize: "false" });
     expect(readForm(await PDFDocument.load(filled)).values).toEqual(answers);
     const locked = await run("pdf-forms", { file: toFile(form), values: JSON.stringify(answers), finalize: "true" });
-    expect((await PDFDocument.load(locked)).getForm().getFields()).toEqual([]);
+    const finished = await PDFDocument.load(locked);
+    expect(finished.getForm().getFields()).toEqual([]);
+    expect(finished.getPage(0).node.Annots()?.size() ?? 0).toBe(0);
     expect((await seenText(locked)).map((t) => t.text)).toEqual(expect.arrayContaining(["Ada", "Line one", "Line two", "Japan"]));
   });
 

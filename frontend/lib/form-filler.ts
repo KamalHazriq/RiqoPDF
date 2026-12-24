@@ -113,9 +113,21 @@ export async function fillForm(doc: PDFDocument, values: Record<string, FieldVal
     }
   }
 
-  if (finalize) form.flatten({ updateFieldAppearances: false });
+  if (finalize) {
+    form.flatten({ updateFieldAppearances: false });
+    dropDeletedAnnotations(doc);
+  }
   // Asks the reader's app to draw the text with its own fonts.
   else if (needsViewerFonts) form.acroForm.dict.set(PDFName.of("NeedAppearances"), doc.context.obj(true));
+}
+
+/** Flattening deletes the fields but leaves the pages pointing at them, which some viewers complain about. */
+function dropDeletedAnnotations(doc: PDFDocument) {
+  for (const page of doc.getPages()) {
+    const annots = page.node.Annots();
+    if (!annots) continue;
+    for (let i = annots.size() - 1; i >= 0; i--) if (!annots.lookup(i)) annots.remove(i);
+  }
 }
 
 /** Draw the text on the page itself, and empty the field so nothing covers it. */

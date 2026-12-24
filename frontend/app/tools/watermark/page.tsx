@@ -44,7 +44,7 @@ export default function WatermarkPage() {
   };
 
   return (
-    <ToolPageShell wide title="Watermark" description="Stamp text or a logo onto your PDFs, in any size, colour, angle, and place.">
+    <ToolPageShell wide title="Watermark" description="Stamp text or a logo onto your PDFs, in any size, color, angle, and place.">
       <Uploader accept="application/pdf" multiple files={files} onFilesChange={setFiles} label="Drag & drop PDFs, or click to upload" />
       <PreviewStatus opening={opening} error={error} />
 

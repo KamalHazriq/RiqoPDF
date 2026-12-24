@@ -98,7 +98,9 @@ test("warnings match what each tool changes", () => {
   const facts = { encrypted: false, signed: false, hasFormFields: true, missingFonts: ["Garamond"] };
   expect(toolWarnings("rotate-pdf", [facts])).toEqual([]);
   expect(toolWarnings("merge-pdf", [facts])).toHaveLength(1);
-  expect(toolWarnings("compress-pdf", [facts])).toHaveLength(2);
+  // Compressing keeps form fields; PDF/A can't.
+  expect(toolWarnings("compress-pdf", [facts])).toHaveLength(1);
+  expect(toolWarnings("pdf-to-pdfa", [facts])).toHaveLength(2);
   expect(toolWarnings("rotate-pdf", [{ ...facts, signed: true }])[0]).toContain("digitally signed");
   expect(toolWarnings("unlock-pdf", [{ ...facts, encrypted: true }])).toEqual([]);
 });

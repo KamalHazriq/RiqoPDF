@@ -67,6 +67,7 @@ export async function addFormFields(doc: PDFDocument, fields: NewField[]): Promi
       field = form.createDropdown(name);
       field.addOptions(choices);
       field.addToPage(page, options);
+      field.setFontSize(11);
     } else {
       field = form.createTextField(name);
       if (spec.type === "multiline") field.enableMultiline();

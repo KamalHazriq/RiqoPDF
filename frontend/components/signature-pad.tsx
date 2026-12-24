@@ -135,7 +135,7 @@ export function SignaturePad({ onChange }: { onChange: (signature: SignatureImag
       {mode === "upload" && (
         <div className="flex flex-col gap-3">
           <Uploader accept={IMAGE_ACCEPT} files={upload} onFilesChange={setUpload} label="Upload a picture of your signature" />
-          <Checkbox checked={clearPaper} onChange={setClearPaper} hint="Turn this off for a stamp or logo with light colours.">
+          <Checkbox checked={clearPaper} onChange={setClearPaper} hint="Turn this off for a stamp or logo with light colors.">
             Remove the paper behind it
           </Checkbox>
           {uploadError && (

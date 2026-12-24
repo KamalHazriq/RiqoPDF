@@ -87,7 +87,7 @@ export async function annotate(doc: PDFDocument, annotations: Annotation[]): Pro
       const color = hexColor(ann.color);
       const borderWidth = ann.thickness ?? DEFAULT_THICKNESS;
       if (ann.type === "highlight") {
-        // Multiply tints the paper but leaves the text its full colour, like a real highlighter.
+        // Multiply tints the paper but leaves the text its full color, like a real highlighter.
         page.drawRectangle({ ...box, color, blendMode: BlendMode.Multiply });
       } else if (ann.type === "cover") {
         page.drawRectangle({ ...box, color });

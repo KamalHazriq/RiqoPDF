@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -87,21 +87,17 @@ export function PageStage({ doc, page, onPageChange, children, onDraw, onBackgro
     };
   }, [doc, page]);
 
-  function pointFrom(e: PointerEvent): StagePoint {
+  function pointFrom(e: MouseEvent): StagePoint {
     const rect = overlay.current!.getBoundingClientRect();
     const percent = (value: number, total: number) => Math.min(100, Math.max(0, (value / total) * 100));
     return { xPct: percent(e.clientX - rect.left, rect.width), yPct: percent(e.clientY - rect.top, rect.height) };
   }
 
   function handleDown(e: PointerEvent<HTMLDivElement>) {
-    if (e.target !== e.currentTarget || e.button !== 0) return;
-    if (onDraw) {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      stroke.current = [pointFrom(e)];
-      onDraw(stroke.current, false);
-    } else {
-      onBackgroundClick?.(pointFrom(e));
-    }
+    if (!onDraw || e.target !== e.currentTarget || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stroke.current = [pointFrom(e)];
+    onDraw(stroke.current, false);
   }
 
   function handleMove(e: PointerEvent<HTMLDivElement>) {
@@ -131,6 +127,8 @@ export function PageStage({ doc, page, onPageChange, children, onDraw, onBackgro
           onPointerMove={handleMove}
           onPointerUp={handleUp}
           onPointerCancel={handleUp}
+          // After the whole click, so whatever it opens can keep the focus.
+          onClick={(e) => !onDraw && e.target === e.currentTarget && onBackgroundClick?.(pointFrom(e))}
         >
           {size && shownWidth > 0 && children?.({ scale: shownWidth / size.width, ...size })}
         </div>

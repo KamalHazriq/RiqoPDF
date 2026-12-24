@@ -119,9 +119,9 @@ export function Checkbox({ children, checked, onChange, hint }: {
   );
 }
 
-const SWATCHES = [["#111827", "Black"], ["#1d4ed8", "Blue"], ["#dc2626", "Red"], ["#15803d", "Green"], ["#808080", "Grey"]] as const; // prettier-ignore
+const SWATCHES = [["#111827", "Black"], ["#1d4ed8", "Blue"], ["#dc2626", "Red"], ["#15803d", "Green"], ["#808080", "Gray"]] as const; // prettier-ignore
 
-export function ColorField({ label = "Colour", value, onChange }: { label?: string; value: string; onChange: (value: string) => void }) {
+export function ColorField({ label = "Color", value, onChange }: { label?: string; value: string; onChange: (value: string) => void }) {
   return (
     <Field label={label}>
       {(ids) => (

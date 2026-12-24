@@ -133,20 +133,22 @@ export function Uploader({
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
         className={cn(
-          "relative flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-10 text-center transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40",
+          "relative flex items-center justify-center gap-2 rounded-xl border-2 border-dashed text-center transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40",
+          // Once there's a file, make room for the work itself.
+          files.length ? "p-3" : "flex-col p-10",
           dragActive
             ? "border-primary bg-primary-tint"
             : "border-neutral-200 hover:border-primary/50 dark:border-neutral-800 dark:hover:border-neutral-600",
         )}
       >
-        <UploadCloud className={cn(dragActive ? "text-primary-text" : "text-neutral-400")} size={28} />
+        <UploadCloud className={cn(dragActive ? "text-primary-text" : "text-neutral-400")} size={files.length ? 18 : 28} />
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           // Stretched over the whole drop zone, so a click anywhere works.
           className="text-sm text-neutral-600 after:absolute after:inset-0 after:cursor-pointer focus-visible:outline-none dark:text-neutral-300"
         >
-          {label ?? "Drag & drop or click to upload"}
+          {!files.length ? (label ?? "Drag & drop or click to upload") : multiple ? "Add more files" : "Choose a different file"}
         </button>
         <input
           ref={inputRef}

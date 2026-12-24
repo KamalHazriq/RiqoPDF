@@ -8,6 +8,10 @@ export interface Point {
 export type Corners = [Point, Point, Point, Point];
 export type Look = "color" | "grey" | "ink";
 
+export type PaperSize = "a4" | "letter";
+/** Height over width. */
+const PAPER_SHAPES: Record<PaperSize, number> = { a4: Math.SQRT2, letter: 11 / 8.5 };
+
 export const WHOLE_PHOTO: Corners = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
 /** About 250 DPI for an A4 page: sharp enough to read and to run OCR on. */
@@ -98,7 +102,10 @@ export function findPaper(photo: HTMLCanvasElement): Corners {
   const area = areaOf(corners);
   // A sheet fills its four corners; a lamp or a hand doesn't.
   const filled = paper.length / grey.length / area;
-  return area > 0.15 && area < 0.97 && filled > 0.8 ? corners : WHOLE_PHOTO;
+  if (area < 0.15 || area > 0.97 || filled < 0.8) return WHOLE_PHOTO;
+  // A hair inside the edge, so no sliver of the table shows.
+  const middle = { x: corners.reduce((sum, p) => sum + p.x / 4, 0), y: corners.reduce((sum, p) => sum + p.y / 4, 0) };
+  return corners.map((p) => ({ x: p.x + (middle.x - p.x) * 0.012, y: p.y + (middle.y - p.y) * 0.012 })) as Corners;
 }
 
 /** The 8 numbers of the perspective that maps the unit square onto four points. */
@@ -111,12 +118,19 @@ function perspective([p0, p1, p2, p3]: Corners): number[] {
   return [p1.x - p0.x + g * p1.x, p3.x - p0.x + h * p3.x, p0.x, p1.y - p0.y + g * p1.y, p3.y - p0.y + h * p3.y, p0.y, g, h];
 }
 
-function flatten(photo: HTMLCanvasElement, corners: Corners): CanvasRenderingContext2D {
+function flatten(photo: HTMLCanvasElement, corners: Corners, paper?: PaperSize): CanvasRenderingContext2D {
   const { width: photoWidth, height: photoHeight } = photo;
   const points = corners.map(({ x, y }) => ({ x: x * (photoWidth - 1), y: y * (photoHeight - 1) })) as Corners;
   const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-  const width = Math.round(Math.max(distance(points[0], points[1]), distance(points[3], points[2]))) + 1;
-  const height = Math.round(Math.max(distance(points[0], points[3]), distance(points[1], points[2]))) + 1;
+  let width = Math.round(Math.max(distance(points[0], points[1]), distance(points[3], points[2]))) + 1;
+  let height = Math.round(Math.max(distance(points[0], points[3]), distance(points[1], points[2]))) + 1;
+  // A photo taken at an angle squashes the sheet. If it could be the chosen paper, give it that shape back.
+  if (paper && corners !== WHOLE_PHOTO) {
+    const shape = height > width ? PAPER_SHAPES[paper] : 1 / PAPER_SHAPES[paper];
+    const stretch = shape / (height / width);
+    if (stretch > 1 && stretch < 1.25) height = Math.round(height * stretch);
+    else if (stretch < 1 && stretch > 0.8) width = Math.round(width / stretch);
+  }
   const source = photo.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, photoWidth, photoHeight).data;
   const context = canvasOf(width, height);
   const out = context.createImageData(width, height);
@@ -144,6 +158,29 @@ function flatten(photo: HTMLCanvasElement, corners: Corners): CanvasRenderingCon
   return context;
 }
 
+/** Up to about a quarter of the page across, a dark patch is something printed, not a shadow. */
+const PATCH_CELLS = 8;
+
+/** Give dark patches the brightness of the paper around them: grow the light areas, then shrink them back. */
+function fillDarkPatches({ data, width, height }: ImageData) {
+  const sweep = (pick: (...values: number[]) => number, stride: number, count: number, lines: number, lineStride: number) => {
+    for (let channel = 0; channel < 3; channel++) {
+      for (let line = 0; line < lines; line++) {
+        const at = (i: number) => (line * lineStride + i * stride) * 4 + channel;
+        const values = Array.from({ length: count }, (_, i) => data[at(i)]);
+        for (let i = 0; i < count; i++) data[at(i)] = pick(...values.slice(Math.max(0, i - PATCH_CELLS), i + PATCH_CELLS + 1));
+      }
+    }
+  };
+  const measured = data.slice();
+  for (const pick of [Math.max, Math.min]) {
+    sweep(pick, 1, width, height, width);
+    sweep(pick, width, height, width, 1);
+  }
+  // Anything close to the paper around it is paper in a softer light: keep what was measured.
+  for (let i = 0; i < data.length; i++) if (measured[i] > data[i] * 0.88) data[i] = measured[i];
+}
+
 /** The paper's own brightness around each spot, so shadows can be divided away. */
 function lighting(page: HTMLCanvasElement): Uint8ClampedArray {
   const { width, height } = page;
@@ -168,6 +205,7 @@ function lighting(page: HTMLCanvasElement): Uint8ClampedArray {
       cells.data[(row * columns + column) * 4 + 3] = 255;
     }
   }
+  fillDarkPatches(cells);
   small.putImageData(cells, 0, 0);
   const big = canvasOf(width, height);
   big.imageSmoothingQuality = "high";
@@ -196,8 +234,8 @@ function clean(page: CanvasRenderingContext2D, look: Look) {
 }
 
 /** `quarterTurns` are clockwise. */
-export async function makePage(photo: HTMLCanvasElement, corners: Corners, look: Look | "photo", quarterTurns: number): Promise<HTMLCanvasElement> {
-  const page = flatten(photo, corners);
+export function makePage(photo: HTMLCanvasElement, corners: Corners, look: Look | "photo", quarterTurns: number, paper?: PaperSize): HTMLCanvasElement {
+  const page = flatten(photo, corners, paper);
   if (look !== "photo") clean(page, look);
   const turns = ((quarterTurns % 4) + 4) % 4;
   if (!turns) return page.canvas;

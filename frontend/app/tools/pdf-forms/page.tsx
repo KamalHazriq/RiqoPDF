@@ -57,8 +57,9 @@ export default function PdfFormsPage() {
     };
   }, [file]);
 
-  const spots = form?.file === file ? form.spots : [];
-  const changed = form?.file === file && Object.keys(values).some((name) => values[name] !== form.values[name]);
+  const current = file && form?.file === file ? form : null;
+  const spots = current?.spots ?? [];
+  const changed = current !== null && Object.keys(values).some((name) => values[name] !== current.values[name]);
 
   function changeFiles(next: File[]) {
     setFiles(next);
