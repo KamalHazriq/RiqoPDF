@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -12,7 +12,7 @@ MARGIN = 28
 
 
 @router.post("/page-numbers")
-async def page_numbers(
+def page_numbers(
     file: UploadFile = File(...),
     position: str = Form("bottom-center"),  # bottom-left|bottom-center|bottom-right|top-left|top-center|top-right
     start_at: int = Form(1),
@@ -25,7 +25,7 @@ async def page_numbers(
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))

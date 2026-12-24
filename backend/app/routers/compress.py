@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -19,6 +19,9 @@ LEVELS = {
 }
 
 
+GHOSTSCRIPT_TIMEOUT_SECONDS = 120
+
+
 def compress_with_ghostscript(src: str, out: str, level: str) -> bool:
     if not shutil.which("gs"):
         return False
@@ -27,34 +30,65 @@ def compress_with_ghostscript(src: str, out: str, level: str) -> bool:
         "recommended": "/ebook",
         "low": "/printer",
     }.get(level, "/ebook")
-    result = subprocess.run(
-        [
-            "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4",
-            f"-dPDFSETTINGS={setting}", "-dNOPAUSE", "-dBATCH", "-dQUIET",
-            f"-sOutputFile={out}", src,
-        ],
-        capture_output=True,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.4",
+                f"-dPDFSETTINGS={setting}", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+                f"-sOutputFile={out}", src,
+            ],
+            capture_output=True,
+            timeout=GHOSTSCRIPT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return result.returncode == 0
+
+
+def recompress_image(doc: fitz.Document, xref: int, dpi_target: int, jpeg_quality: int) -> None:
+    """Swap one image for a smaller JPEG, in place, when that actually saves space."""
+    # Stencil masks and colour-key masks depend on exact sample values, which
+    # JPEG doesn't preserve.
+    if doc.xref_get_key(xref, "ImageMask")[1] == "true" or doc.xref_get_key(xref, "Mask")[0] == "array":
+        return
+    try:
+        pix = fitz.Pixmap(doc, xref)
+    except Exception:
+        return
+    if pix.colorspace is None:
+        return
+    if pix.colorspace.name not in ("DeviceRGB", "DeviceGray"):
+        pix = fitz.Pixmap(fitz.csRGB, pix)
+    if pix.alpha:
+        pix = fitz.Pixmap(pix, 0)
+    scale = min(1.0, dpi_target / 150)
+    if scale < 1.0:
+        pix = fitz.Pixmap(pix, max(1, int(pix.width * scale)), max(1, int(pix.height * scale)), None)
+
+    jpeg = pix.tobytes("jpeg", jpg_quality=jpeg_quality)
+    if len(jpeg) >= len(doc.xref_stream_raw(xref)):
+        return
+    doc.update_stream(xref, jpeg, compress=False)
+    # update_stream only replaces the bytes. The dictionary has to describe
+    # them too, or viewers decode the JPEG data as raw pixels and show noise.
+    # A separate SMask (transparency) stays valid at its own resolution.
+    for key, value in {
+        "Filter": "/DCTDecode",
+        "DecodeParms": "null",
+        "Decode": "null",
+        "ColorSpace": "/DeviceGray" if pix.n == 1 else "/DeviceRGB",
+        "BitsPerComponent": "8",
+        "Width": str(pix.width),
+        "Height": str(pix.height),
+    }.items():
+        doc.xref_set_key(xref, key, value)
 
 
 def compress_with_pymupdf_params(src: str, out: str, dpi_target: int, jpeg_quality: int) -> None:
     doc = fitz.open(src)
-    for page in doc:
-        for img in page.get_images(full=True):
-            xref = img[0]
-            try:
-                base = doc.extract_image(xref)
-            except Exception:
-                continue
-            pix = fitz.Pixmap(doc, xref)
-            if pix.n - pix.alpha >= 4:
-                pix = fitz.Pixmap(fitz.csRGB, pix)
-            scale = min(1.0, dpi_target / 150)
-            if scale < 1.0:
-                pix = fitz.Pixmap(pix, int(pix.width * scale), int(pix.height * scale), None)
-            doc.update_stream(xref, pix.tobytes("jpeg", jpg_quality=jpeg_quality))
-            pix = None
+    xrefs = {img[0] for page in doc for img in page.get_images(full=True)}
+    for xref in xrefs:
+        recompress_image(doc, xref, dpi_target, jpeg_quality)
     doc.save(out, garbage=4, deflate=True, clean=True)
     doc.close()
 
@@ -73,10 +107,9 @@ TARGET_SIZE_STEPS = [
 ]
 
 
-def compress_to_target(src: str, out: str, target_bytes: int, job_dir) -> bool:
+def compress_to_target(src: str, out: str, target_bytes: int, job_dir) -> None:
     """Tries each step from best quality down until the result fits under
-    target_bytes; keeps the smallest attempt if none do. Returns whether the
-    target was actually met."""
+    target_bytes; keeps the smallest attempt if none do."""
     best_path = None
     best_size = None
     for i, (dpi, quality) in enumerate(TARGET_SIZE_STEPS):
@@ -86,14 +119,12 @@ def compress_to_target(src: str, out: str, target_bytes: int, job_dir) -> bool:
         if best_size is None or size < best_size:
             best_path, best_size = attempt, size
         if size <= target_bytes:
-            shutil.copyfile(attempt, out)
-            return True
+            break
     shutil.copyfile(best_path, out)
-    return False
 
 
 @router.post("/compress-pdf")
-async def compress_pdf(
+def compress_pdf(
     file: UploadFile = File(...),
     level: str = Form("recommended"),
     target_size_kb: int | None = Form(None),
@@ -107,12 +138,11 @@ async def compress_pdf(
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
     out_path = job_dir / "compressed.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
-    target_met: bool | None = None
     try:
         if level == "custom":
-            target_met = compress_to_target(str(src), str(out_path), target_size_kb * 1024, job_dir)
+            compress_to_target(str(src), str(out_path), target_size_kb * 1024, job_dir)
         else:
             ok = compress_with_ghostscript(str(src), str(out_path), level)
             if not ok:
@@ -121,7 +151,11 @@ async def compress_pdf(
         delete_job_dir(job_dir)
         raise HTTPException(400, f"Could not compress PDF: {exc}") from exc
 
+    # Re-encoding an already-compact PDF can make it bigger. Hand back the
+    # original in that case instead of a "compressed" file that grew.
     original_size = src.stat().st_size
+    if out_path.stat().st_size >= original_size:
+        shutil.copyfile(src, out_path)
     compressed_size = out_path.stat().st_size
     reduction_pct = round((1 - compressed_size / original_size) * 100, 1) if original_size else 0
 
@@ -130,11 +164,8 @@ async def compress_pdf(
         "X-Compressed-Size": str(compressed_size),
         "X-Reduction-Percent": str(reduction_pct),
     }
-    expose = "X-Original-Size, X-Compressed-Size, X-Reduction-Percent"
-    if target_met is not None:
-        headers["X-Target-Met"] = "true" if target_met else "false"
-        expose += ", X-Target-Met"
-    headers["Access-Control-Expose-Headers"] = expose
+    if level == "custom":
+        headers["X-Target-Met"] = "true" if compressed_size <= target_size_kb * 1024 else "false"
 
     return FileResponse(
         out_path,

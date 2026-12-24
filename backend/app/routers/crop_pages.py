@@ -4,13 +4,13 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import parse_page_indices, require_pdf, save_upload
+from ..utils import parse_page_indices, require_pdf, save_pdf
 
 router = APIRouter()
 
 
 @router.post("/crop-pdf")
-async def crop_pdf(
+def crop_pdf(
     file: UploadFile = File(...),
     top_percent: float = Form(0),
     bottom_percent: float = Form(0),
@@ -27,7 +27,7 @@ async def crop_pdf(
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))

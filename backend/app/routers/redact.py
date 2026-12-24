@@ -3,14 +3,15 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from ..redaction import RedactionIncomplete, redact_text
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import parse_page_indices, require_pdf, save_upload
+from ..utils import parse_page_indices, require_pdf, save_pdf
 
 router = APIRouter()
 
 
 @router.post("/redact-pdf")
-async def redact_pdf(
+def redact_pdf(
     file: UploadFile = File(...),
     search_text: str = Form(...),
     pages: str = Form(""),  # empty = search every page
@@ -21,31 +22,24 @@ async def redact_pdf(
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
-        doc = fitz.open(str(src))
-        page_count = doc.page_count
-        target_indices = set(parse_page_indices(pages, page_count)) if pages else set(range(page_count))
-
-        match_count = 0
-        for i, page in enumerate(doc):
-            if i not in target_indices:
-                continue
-            hits = page.search_for(search_text)
-            for rect in hits:
-                page.add_redact_annot(rect, fill=(0, 0, 0))
-            match_count += len(hits)
-            if hits:
-                page.apply_redactions()
-
-        if match_count == 0:
-            delete_job_dir(job_dir)
-            raise HTTPException(404, f'No matches found for "{search_text}"')
+        with fitz.open(str(src)) as doc:
+            page_count = doc.page_count
+        targets = set(parse_page_indices(pages, page_count)) if pages else set(range(page_count))
 
         out_path = job_dir / "redacted.pdf"
-        doc.save(out_path)
-        doc.close()
+        match_count, attachment_count = redact_text(src, out_path, search_text, targets)
+        if match_count == 0:
+            raise HTTPException(404, f'No matches found for "{search_text}"')
+    except RedactionIncomplete as exc:
+        delete_job_dir(job_dir)
+        raise HTTPException(
+            422,
+            f'Some copies of "{search_text}" couldn\'t be removed, so no file was produced. '
+            "Don't share the original as if it were redacted.",
+        ) from exc
     except HTTPException:
         delete_job_dir(job_dir)
         raise
@@ -59,7 +53,7 @@ async def redact_pdf(
         filename="redacted.pdf",
         headers={
             "X-Redaction-Count": str(match_count),
-            "Access-Control-Expose-Headers": "X-Redaction-Count",
+            "X-Unchecked-Attachments": str(attachment_count),
         },
         background=BackgroundTask(delete_job_dir, job_dir),
     )

@@ -5,18 +5,18 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
 
 @router.post("/pdf-to-word")
-async def pdf_to_word(file: UploadFile = File(...)):
+def pdf_to_word(file: UploadFile = File(...)):
     """Reflows extracted PDF text into an editable .docx (one paragraph per line, page breaks preserved)."""
     require_pdf(file.filename)
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))

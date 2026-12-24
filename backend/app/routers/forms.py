@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -23,7 +23,7 @@ class FieldSpec(BaseModel):
 
 
 @router.post("/pdf-forms")
-async def pdf_forms(file: UploadFile = File(...), fields: str = Form(...)):
+def pdf_forms(file: UploadFile = File(...), fields: str = Form(...)):
     require_pdf(file.filename)
     try:
         field_specs = [FieldSpec(**f) for f in json.loads(fields)]
@@ -34,7 +34,7 @@ async def pdf_forms(file: UploadFile = File(...), fields: str = Form(...)):
 
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))

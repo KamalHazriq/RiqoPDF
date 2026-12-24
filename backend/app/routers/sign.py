@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf, save_upload
 
 router = APIRouter()
 
@@ -12,7 +12,7 @@ MARGIN = 36
 
 
 @router.post("/sign-pdf")
-async def sign_pdf(
+def sign_pdf(
     file: UploadFile = File(...),
     signature: UploadFile = File(...),
     page_number: int = Form(1),
@@ -26,8 +26,8 @@ async def sign_pdf(
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
     sig_path = job_dir / "signature"
-    await save_upload(file, src)
-    await save_upload(signature, sig_path)
+    save_pdf(file, src)
+    save_upload(signature, sig_path)
 
     try:
         doc = fitz.open(str(src))

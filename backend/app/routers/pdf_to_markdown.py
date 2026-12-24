@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -46,11 +46,11 @@ def _median_font_size(blocks: list) -> float:
 
 
 @router.post("/pdf-to-markdown")
-async def pdf_to_markdown(file: UploadFile = File(...)):
+def pdf_to_markdown(file: UploadFile = File(...)):
     require_pdf(file.filename)
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))

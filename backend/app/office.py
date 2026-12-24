@@ -14,19 +14,26 @@ def convert_with_libreoffice(src: Path, target_ext: str, job_dir: Path) -> Path:
     conversions never collide on the same lock file.
     """
     profile_dir = job_dir / f"lo-profile-{uuid.uuid4().hex}"
-    result = subprocess.run(
-        [
-            "soffice",
-            "--headless",
-            "--norestore",
-            f"-env:UserInstallation={profile_dir.as_uri()}",
-            "--convert-to", target_ext,
-            "--outdir", str(job_dir),
-            str(src),
-        ],
-        capture_output=True,
-        timeout=CONVERT_TIMEOUT_SECONDS,
-    )
+    try:
+        result = subprocess.run(
+            [
+                "soffice",
+                "--headless",
+                "--norestore",
+                f"-env:UserInstallation={profile_dir.as_uri()}",
+                "--convert-to", target_ext,
+                "--outdir", str(job_dir),
+                str(src),
+            ],
+            capture_output=True,
+            timeout=CONVERT_TIMEOUT_SECONDS,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(503, "Office conversion isn't available: LibreOffice isn't installed on this server.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(
+            504, f"Conversion took longer than {CONVERT_TIMEOUT_SECONDS} seconds. Try a smaller file."
+        ) from exc
 
     out_path = job_dir / f"{src.stem}.{target_ext}"
     if result.returncode != 0 or not out_path.exists():

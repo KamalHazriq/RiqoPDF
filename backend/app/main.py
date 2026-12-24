@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import CORS_ORIGINS, RATE_LIMIT
@@ -53,31 +53,61 @@ app.add_middleware(
     allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Browsers hide these from cross-origin JavaScript unless they're listed,
+    # and the live site calls this API cross-origin.
+    expose_headers=[
+        "Content-Disposition",
+        "X-Original-Size",
+        "X-Compressed-Size",
+        "X-Reduction-Percent",
+        "X-Target-Met",
+        "X-Recovered-Pages",
+        "X-Redaction-Count",
+        "X-Unchecked-Attachments",
+    ],
 )
 
-app.include_router(merge.router, prefix="/api/tools", tags=["merge"])
-app.include_router(split.router, prefix="/api/tools", tags=["split"])
-app.include_router(compress.router, prefix="/api/tools", tags=["compress"])
-app.include_router(rotate.router, prefix="/api/tools", tags=["rotate"])
-app.include_router(organize.router, prefix="/api/tools", tags=["organize"])
-app.include_router(jpg_to_pdf.router, prefix="/api/tools", tags=["jpg-to-pdf"])
-app.include_router(pdf_to_jpg.router, prefix="/api/tools", tags=["pdf-to-jpg"])
-app.include_router(convert.router, prefix="/api/tools", tags=["convert"])
-app.include_router(pdf_to_markdown.router, prefix="/api/tools", tags=["pdf-to-markdown"])
-app.include_router(pdf_to_word.router, prefix="/api/tools", tags=["pdf-to-word"])
-app.include_router(pdf_to_excel.router, prefix="/api/tools", tags=["pdf-to-excel"])
-app.include_router(pdf_to_powerpoint.router, prefix="/api/tools", tags=["pdf-to-powerpoint"])
-app.include_router(watermark.router, prefix="/api/tools", tags=["watermark"])
-app.include_router(redact.router, prefix="/api/tools", tags=["redact"])
-app.include_router(sign.router, prefix="/api/tools", tags=["sign"])
-app.include_router(forms.router, prefix="/api/tools", tags=["forms"])
-app.include_router(protect.router, prefix="/api/tools", tags=["protect"])
-app.include_router(crop_pages.router, prefix="/api/tools", tags=["crop"])
-app.include_router(page_numbers.router, prefix="/api/tools", tags=["page-numbers"])
-app.include_router(repair.router, prefix="/api/tools", tags=["repair"])
-app.include_router(ocr.router, prefix="/api/tools", tags=["ocr"])
+_job_lock = asyncio.Lock()
+
+
+async def one_job_at_a_time():
+    """Tool routes are plain `def`, so FastAPI runs them in worker threads and
+    the server keeps answering (health checks included) during a long
+    conversion. This keeps the tools themselves serial: PyMuPDF isn't
+    thread-safe, and parallel LibreOffice runs would exhaust a small host."""
+    async with _job_lock:
+        yield
+
+
+# scope="function" frees the lock before the response is sent, so a slow
+# download doesn't hold up everyone else.
+tools = APIRouter(prefix="/api/tools", dependencies=[Depends(one_job_at_a_time, scope="function")])
+
+tools.include_router(merge.router, tags=["merge"])
+tools.include_router(split.router, tags=["split"])
+tools.include_router(compress.router, tags=["compress"])
+tools.include_router(rotate.router, tags=["rotate"])
+tools.include_router(organize.router, tags=["organize"])
+tools.include_router(jpg_to_pdf.router, tags=["jpg-to-pdf"])
+tools.include_router(pdf_to_jpg.router, tags=["pdf-to-jpg"])
+tools.include_router(convert.router, tags=["convert"])
+tools.include_router(pdf_to_markdown.router, tags=["pdf-to-markdown"])
+tools.include_router(pdf_to_word.router, tags=["pdf-to-word"])
+tools.include_router(pdf_to_excel.router, tags=["pdf-to-excel"])
+tools.include_router(pdf_to_powerpoint.router, tags=["pdf-to-powerpoint"])
+tools.include_router(watermark.router, tags=["watermark"])
+tools.include_router(redact.router, tags=["redact"])
+tools.include_router(sign.router, tags=["sign"])
+tools.include_router(forms.router, tags=["forms"])
+tools.include_router(protect.router, tags=["protect"])
+tools.include_router(crop_pages.router, tags=["crop"])
+tools.include_router(page_numbers.router, tags=["page-numbers"])
+tools.include_router(repair.router, tags=["repair"])
+tools.include_router(ocr.router, tags=["ocr"])
+
+app.include_router(tools)
 
 
 @app.get("/api/health")
-def health():
+async def health():
     return {"status": "ok"}

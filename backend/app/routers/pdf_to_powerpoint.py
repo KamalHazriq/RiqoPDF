@@ -7,7 +7,7 @@ from pptx.util import Emu, Pt
 from starlette.background import BackgroundTask
 
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_upload
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 
@@ -62,14 +62,14 @@ def _add_page_images(doc: fitz.Document, page: fitz.Page, slide, job_dir):
 
 
 @router.post("/pdf-to-powerpoint")
-async def pdf_to_powerpoint(file: UploadFile = File(...)):
+def pdf_to_powerpoint(file: UploadFile = File(...)):
     """Rebuilds each page as real, editable text boxes (from PyMuPDF's per-line
     text layout) plus the page's embedded images at their original positions —
     no full-page rasterization, so text stays text."""
     require_pdf(file.filename)
     job_dir = new_job_dir()
     src = job_dir / "in.pdf"
-    await save_upload(file, src)
+    save_pdf(file, src)
 
     try:
         doc = fitz.open(str(src))
