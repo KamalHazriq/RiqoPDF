@@ -90,7 +90,7 @@ export default function ScanToPdfPage() {
         <PhotoInput ref={picker} label="Photos" multiple onPick={addPhotos} />
       </div>
       <div role="status" className="mt-3 text-sm">
-        {adding && <p className="text-neutral-500">Finding the paper in your photo…</p>}
+        {adding && <p className="text-neutral-500 dark:text-neutral-400">Finding the paper in your photo…</p>}
         {error && <p className="text-red-700 dark:text-red-300">{error}</p>}
       </div>
 

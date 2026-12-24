@@ -23,7 +23,7 @@ one-shot upload → process → download; nothing is stored permanently.
 
 Completely free where the category leader (iLovePDF) gates tools behind ads,
 paywalls, or accounts, and privacy-first where competitors upload files to servers
-by default: 9 of 25 tools run entirely in the browser (files never leave the
+by default: 13 of 29 tools run entirely in the browser (files never leave the
 device), and every backend-processed file is deleted immediately after the
 response (10-minute TTL sweeper as backstop). No database, no login, no tracking
 of document contents.
@@ -31,7 +31,7 @@ of document contents.
 ## Operating Context
 
 - Tool marketplace–style dashboard, categorized: Organize PDF, Optimize PDF,
-  Convert PDF, Edit PDF, PDF Security, Document Scanning (planned), AI features
+  Convert PDF, Edit PDF, PDF Security, Document Scanning, AI features
   (planned).
 - Per-tool page flow: upload → configure options → processing → preview/download.
 - Two execution paths per tool: client-side (pdf-lib/pdfjs-dist, badged "In your
@@ -44,17 +44,17 @@ of document contents.
 
 ## Capabilities and Constraints
 
-- 25 tools shipped across Organize (Merge, Split, Organize, Rotate, Crop, Page
-  Numbers), Optimize (Compress, Repair), Convert (PDF↔Word/Excel/PowerPoint,
+- 29 tools shipped across Organize (Merge, Split, Organize, Rotate, Crop, Page
+  Numbers), Optimize (Compress, Repair, PDF/A), Convert (PDF↔Word/Excel/PowerPoint,
   PDF→JPG, JPG→PDF, PDF→HTML, PDF→Markdown), Edit (visual Edit PDF, Watermark,
-  Redact, Forms, Sign), and Security (Protect, Unlock).
+  Redact, Forms, Sign, Compare), Security (Protect, Unlock), and Scanning (Scan
+  to PDF, OCR).
 - No database, no accounts, no auth — upload/process/download only.
-- 100 MB upload cap; no rate limiting yet (known gap).
+- 100 MB upload cap; 30 requests a minute per IP.
 - OCR PDF is shipped, using Tesseract via `ocrmypdf` (not a GPU-dependent
   VLM), specifically to stay deployable on Render's free, GPU-less tier —
-  matches the original spec's language list (English, Malay, Chinese,
+  17 languages, including the original spec's (English, Malay, Chinese,
   Japanese).
-- Compare PDF and PDF/A conversion are scoped ("coming soon") but not built.
 - Undecided: Phase 4 AI features (summarize/translate/chat) will need an LLM
   API key and are the natural point a database/auth gets introduced — not
   committed to yet.
@@ -82,13 +82,12 @@ of document contents.
    tool behind login, payment, or a watermark upsell.
 2. Prefer browser-side processing wherever feasible; it is the privacy
    guarantee, not a performance optimization.
-3. Ship the numeric/percentage-driven interaction pattern (page ranges,
-   position %, opacity, rotation) consistently across tools; Edit PDF's
-   WYSIWYG canvas is a deliberate, disclosed exception, not the new norm.
+3. Show the page. Anything placed on a page is placed by hand or shown in a live
+   preview, and the preview is made by the same code that saves the file.
 4. Every tool must degrade honestly on the static (GitHub Pages) deploy —
    backend-dependent tools say so, they don't silently fail.
-5. Don't build ahead of a phase (spec's own Phase 1–4 ordering) — Compare PDF
-   and PDF/A are next before any AI feature.
+5. Don't build ahead of a phase (spec's own Phase 1–4 ordering) — every
+   non-AI tool in the spec is built; AI features are what's left.
 
 ## Accessibility & Inclusion
 

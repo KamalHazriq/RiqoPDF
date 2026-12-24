@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export function PreviewStatus({ opening, error }: { opening: boolean; error: string | null }) {
   return (
     <div role="status">
-      {opening && <p className="mt-6 text-sm text-neutral-500">Opening your PDF…</p>}
+      {opening && <p className="mt-6 text-sm text-neutral-500 dark:text-neutral-400">Opening your PDF…</p>}
       {error && <p className="mt-6 text-sm text-red-700 dark:text-red-300">{error}</p>}
     </div>
   );

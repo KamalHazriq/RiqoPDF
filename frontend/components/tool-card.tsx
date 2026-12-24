@@ -18,11 +18,11 @@ export function ToolCard({ tool }: { tool: Tool }) {
       )}
     >
       <div className="flex items-center justify-between">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-tint text-primary-text dark:bg-neutral-900">
+        <div className={cn("flex h-10 w-10 items-center justify-center rounded-lg bg-primary-tint text-primary-text dark:bg-neutral-900", !isAvailable && "opacity-50")}>
           <Icon size={20} />
         </div>
         {!isAvailable && (
-          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
             Coming soon
           </span>
         )}
@@ -40,7 +40,7 @@ export function ToolCard({ tool }: { tool: Tool }) {
   );
 
   if (!isAvailable) {
-    return <div className="cursor-not-allowed opacity-60">{content}</div>;
+    return <div className="h-full cursor-not-allowed">{content}</div>;
   }
 
   return (

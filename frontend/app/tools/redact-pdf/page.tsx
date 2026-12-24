@@ -158,7 +158,7 @@ export default function RedactPdfPage() {
             if (!count) return null;
             return (
               <div className="flex flex-col items-center gap-1 text-center">
-                <p className="text-sm text-neutral-500">
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   Removed from {count} {count === 1 ? "place" : "places"}. Look through the file before you share it.
                 </p>
                 {attachments > 0 && (

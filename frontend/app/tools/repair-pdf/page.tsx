@@ -14,7 +14,7 @@ export default function RepairPdfPage() {
         const pages = Number(res.headers.get("x-recovered-pages"));
         if (!pages) return null;
         return (
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
             {pages} {pages === 1 ? "page" : "pages"} recovered
           </p>
         );

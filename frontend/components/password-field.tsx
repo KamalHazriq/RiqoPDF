@@ -28,7 +28,7 @@ export function PasswordField({ label, hint, value, onChange, autoComplete }: {
             type="button"
             aria-label={visible ? "Hide password" : "Show password"}
             onClick={() => setVisible(!visible)}
-            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-lg text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:text-white"
+            className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-lg text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:text-white"
           >
             {visible ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>

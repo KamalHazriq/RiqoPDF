@@ -1,7 +1,7 @@
 # Deploying the backend
 
 The frontend is already live on GitHub Pages, but Pages only serves static
-files — it can't run the FastAPI backend, so 16 of the 24 tools (anything
+files — it can't run the FastAPI backend, so 16 of the 29 tools (anything
 needing Ghostscript, LibreOffice, or server-side PyMuPDF processing) show a
 "backend not reachable" message there. Deploying the backend anywhere that
 runs Docker fixes that. Below are the two free options; either works, `render.yaml`
@@ -59,7 +59,7 @@ env:
   NEXT_PUBLIC_API_BASE: https://your-backend-url-here
 ```
 
-Push to `master` (or re-run the workflow) and all 24 tools go live on
+Push to `master` (or re-run the workflow) and all 29 tools go live on
 https://kamalhazriq.github.io/RiqoPDF/ — the 8 browser tools keep processing
 locally as before; the rest now reach your deployed backend instead of
 `localhost:8000`.

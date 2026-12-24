@@ -43,7 +43,7 @@ export default function CompressPdfPage() {
           >
             <span>
               <span className="font-medium">{l.label}</span>
-              <span className="ml-2 text-neutral-500 dark:text-neutral-400">{l.hint}</span>
+              <span className="ml-2 text-neutral-600 dark:text-neutral-400">{l.hint}</span>
             </span>
             <input type="radio" name="level" className="accent-primary" checked={level === l.value} onChange={() => setLevel(l.value)} />
           </label>
@@ -103,7 +103,7 @@ export default function CompressPdfPage() {
             if (!original || !compressed) return null;
             return (
               <div className="flex flex-col items-center gap-1">
-                <p className="text-sm text-neutral-500">
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   {compressed < original
                     ? `${formatBytes(original)} → ${formatBytes(compressed)} (${reduction}% smaller)`
                     : `Already compact at ${formatBytes(original)}, so this is your original, unchanged.`}

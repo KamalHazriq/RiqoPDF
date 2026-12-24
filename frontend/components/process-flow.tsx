@@ -85,7 +85,7 @@ export function ProcessFlow({
             className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-surface p-8 shadow-[var(--shadow-resting)] dark:border-neutral-800"
           >
             <Loader2 className="animate-spin text-primary-text" size={28} />
-            <p className="text-sm text-neutral-500">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">
               {queue.length > 1 ? `Processing file ${done + 1} of ${queue.length}…` : "Processing your file…"}
             </p>
             <div className="relative h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">

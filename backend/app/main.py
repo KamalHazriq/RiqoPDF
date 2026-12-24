@@ -41,7 +41,10 @@ async def lifespan(app: FastAPI):
     task.cancel()
 
 
-app = FastAPI(title="RiqoPDF API", lifespan=lifespan)
+# FastAPI can export traces if a server variable asks it to. This app never does.
+NO_TELEMETRY = {"tracing": False, "metrics": False, "logs": False, "auto_configure": False}
+
+app = FastAPI(title="RiqoPDF API", lifespan=lifespan, telemetry=NO_TELEMETRY)
 
 # Middleware order matters: Starlette makes the LAST one added the outermost.
 # Rate limiting is added first (inner) and CORS last (outer), so a 429 still

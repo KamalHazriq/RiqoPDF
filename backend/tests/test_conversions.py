@@ -10,11 +10,13 @@ import pikepdf
 import pytest
 from docx import Document
 from docx.shared import RGBColor
+from fastapi import HTTPException
 from PIL import Image
 from pptx import Presentation
 
 from app.languages import LANGUAGES
 from app.typed_cells import typed_cell
+from app.utils import parse_page_sequence
 
 
 def run(client, tool, pdf, name="in.pdf", **data):
@@ -319,3 +321,51 @@ def test_pdfa_never_returns_an_ordinary_pdf(client, sample_pdf, monkeypatch):
     monkeypatch.setattr("app.routers.pdfa.ocrmypdf.ocr", lambda src, out, **kw: out.write_bytes(src.read_bytes()))
     res = client.post("/api/tools/pdf-to-pdfa", files={"file": ("a.pdf", sample_pdf.read_bytes())})
     assert res.status_code == 422
+
+
+# --- More file types, and spreadsheets that fit --------------------------------
+
+
+def upload(client, slug, name, content, **data):
+    return client.post(f"/api/tools/{slug}", files={"file": (name, content)}, data=data)
+
+
+@pytest.mark.parametrize(
+    ("slug", "name", "content"),
+    [
+        ("word-to-pdf", "notes.txt", "Quarterly notes".encode()),
+        ("word-to-pdf", "notes.rtf", rb"{\rtf1\ansi Quarterly notes}"),
+        ("excel-to-pdf", "notes.csv", "Item,Total\nQuarterly notes,12".encode()),
+    ],
+)
+def test_more_office_types_convert(client, slug, name, content):
+    res = upload(client, slug, name, content)
+    assert res.status_code == 200, res.text
+    assert "Quarterly notes" in fitz.open(stream=res.content)[0].get_text()
+
+
+def test_office_tools_refuse_other_types(client):
+    assert upload(client, "word-to-pdf", "notes.csv", b"a,b").status_code == 400
+
+
+def test_wide_sheet_can_stay_on_one_page(client):
+    book = openpyxl.Workbook()
+    book.active.append([f"Column {i}" for i in range(40)])
+    for row in range(120):
+        book.active.append([row] * 40)
+    out = io.BytesIO()
+    book.save(out)
+    printed = upload(client, "excel-to-pdf", "wide.xlsx", out.getvalue())
+    fitted = upload(client, "excel-to-pdf", "wide.xlsx", out.getvalue(), layout="one-page")
+    assert len(fitz.open(stream=printed.content)) > 3
+    [page] = fitz.open(stream=fitted.content)
+    assert "Column 0" in page.get_text() and "Column 39" in page.get_text()
+    assert upload(client, "excel-to-pdf", "wide.xlsx", out.getvalue(), layout="tiny").status_code == 400
+
+
+def test_open_ended_page_ranges():
+    assert parse_page_sequence("5-", 7) == [4, 5, 6]
+    assert parse_page_sequence("3-1,2", 7) == [2, 1, 0, 1]
+    for bad in ("8-", "-3", "a-"):
+        with pytest.raises(HTTPException):
+            parse_page_sequence(bad, 7)

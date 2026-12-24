@@ -66,7 +66,7 @@ export default function ComparePdfPage() {
       </div>
 
       <div role="status">
-        {before.doc && after.doc && !current && !failed && <p className="mt-6 text-sm text-neutral-500">Comparing…</p>}
+        {before.doc && after.doc && !current && !failed && <p className="mt-6 text-sm text-neutral-500 dark:text-neutral-400">Comparing…</p>}
         {failed && <p className="mt-6 text-sm text-red-700 dark:text-red-300">Couldn&apos;t read the text in one of these PDFs. Try Repair PDF first.</p>}
       </div>
 
@@ -156,13 +156,13 @@ function TextChanges({ before, after, changes, names }: { before: PDFDocumentPro
                   onClick={() => show(i)}
                   className="flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-[current=true]:bg-primary-tint dark:hover:bg-neutral-900"
                 >
-                  <span className="w-16 shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{label}</span>
+                  <span className="w-16 shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{label}</span>
                   <span className="line-clamp-2 min-w-0 flex-1 break-words">
                     {old && <del className="text-red-700 dark:text-red-300">{old}</del>}
                     {old && now && " "}
                     {now && <ins className="text-primary-text">{now}</ins>}
                   </span>
-                  <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">p. {(now ? change.afterPage : change.beforePage) + 1}</span>
+                  <span className="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">p. {(now ? change.afterPage : change.beforePage) + 1}</span>
                 </button>
               </li>
             );

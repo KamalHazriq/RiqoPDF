@@ -395,7 +395,7 @@ def test_server_keeps_answering_during_a_long_job(sample_docx, monkeypatch):
 
     started, finish = threading.Event(), threading.Event()
 
-    def slow_conversion(src, target_ext, job_dir):
+    def slow_conversion(src, target_ext, job_dir, options):
         started.set()
         finish.wait(10)
         out = job_dir / f"out.{target_ext}"
