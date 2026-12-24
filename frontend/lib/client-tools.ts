@@ -1,6 +1,8 @@
-import { PDFDocument, PDFFont, StandardFonts, degrees, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
 import JSZip from "jszip";
 import { ApiError } from "./api";
+import { appendPages } from "./pdf-pages";
+import { parsePageIndices, parsePageSequence } from "./page-spec";
 
 /**
  * Browser-side implementations of the tools that don't need server binaries.
@@ -18,29 +20,6 @@ function fileResponse(blob: Blob | Uint8Array, filename: string, extra: Record<s
   });
 }
 
-/** Parse a 1-based spec like "1,3,5-7" into 0-based sorted unique indices. */
-function parsePageIndices(spec: string, pageCount: number): number[] {
-  const indices = new Set<number>();
-  for (const rawPart of spec.split(",")) {
-    const part = rawPart.trim();
-    if (!part) continue;
-    if (part.includes("-")) {
-      const [a, b] = part.split("-", 2).map((s) => parseInt(s, 10));
-      if (Number.isNaN(a) || Number.isNaN(b)) throw new ApiError(`Invalid page range: "${part}"`);
-      const [start, end] = a <= b ? [a, b] : [b, a];
-      for (let p = start; p <= end; p++) indices.add(p - 1);
-    } else {
-      const p = parseInt(part, 10);
-      if (Number.isNaN(p)) throw new ApiError(`Invalid page number: "${part}"`);
-      indices.add(p - 1);
-    }
-  }
-  for (const idx of indices) {
-    if (idx < 0 || idx >= pageCount) throw new ApiError(`Page ${idx + 1} is out of range (1-${pageCount})`);
-  }
-  return [...indices].sort((x, y) => x - y);
-}
-
 async function loadPdf(file: File): Promise<PDFDocument> {
   try {
     return await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: false });
@@ -55,8 +34,7 @@ const mergePdf: Engine = async (fd) => {
   const out = await PDFDocument.create();
   for (const file of files) {
     const src = await loadPdf(file);
-    const pages = await out.copyPages(src, src.getPageIndices());
-    pages.forEach((p) => out.addPage(p));
+    await appendPages(out, src, src.getPageIndices());
   }
   return fileResponse(await out.save(), "merged.pdf");
 };
@@ -72,21 +50,23 @@ const splitPdf: Engine = async (fd) => {
     if (!spec) throw new ApiError("Provide a page range, e.g. '1,3,5-7'");
     const indices = parsePageIndices(spec, pageCount);
     const out = await PDFDocument.create();
-    const pages = await out.copyPages(src, indices);
-    pages.forEach((p) => out.addPage(p));
+    await appendPages(out, src, indices);
     return fileResponse(await out.save(), "split.pdf");
   }
 
   const zip = new JSZip();
   for (let i = 0; i < pageCount; i++) {
     const out = await PDFDocument.create();
-    const [page] = await out.copyPages(src, [i]);
-    out.addPage(page);
+    await appendPages(out, src, [i]);
     zip.file(`page_${i + 1}.pdf`, await out.save());
   }
   const blob = await zip.generateAsync({ type: "blob" });
   return fileResponse(blob, "split_pages.zip");
 };
+
+function turnPage(page: PDFPage, turn: number) {
+  page.setRotation(degrees((((page.getRotation().angle + turn) % 360) + 360) % 360));
+}
 
 const rotatePdf: Engine = async (fd) => {
   const file = fd.get("file") as File;
@@ -97,22 +77,25 @@ const rotatePdf: Engine = async (fd) => {
   const targets = spec ? new Set(parsePageIndices(spec, doc.getPageCount())) : null;
   doc.getPages().forEach((page, i) => {
     if (targets && !targets.has(i)) return;
-    page.setRotation(degrees(((page.getRotation().angle + deg) % 360 + 360) % 360));
+    turnPage(page, deg);
   });
   return fileResponse(await doc.save(), "rotated.pdf");
 };
 
 const organizePdf: Engine = async (fd) => {
   const file = fd.get("file") as File;
+  // The exact pages to output, e.g. "3,1,2": leave one out to delete it,
+  // repeat it to duplicate it. `rotations` lines up with it, e.g. "0,90,0".
   const order = (fd.get("order") as string) || "";
+  const rotations = (fd.get("rotations") as string) || "";
   const deleteSpec = (fd.get("delete_pages") as string) || "";
   const src = await loadPdf(file);
   const pageCount = src.getPageCount();
 
   let keep: number[];
   if (order) {
-    keep = parsePageIndices(order, pageCount);
-    if (keep.length !== pageCount) throw new ApiError("order must include every page exactly once");
+    keep = parsePageSequence(order, pageCount);
+    if (!keep.length) throw new ApiError("Keep at least one page");
   } else {
     const toDelete = new Set(deleteSpec ? parsePageIndices(deleteSpec, pageCount) : []);
     if (toDelete.size === pageCount) throw new ApiError("Cannot delete every page");
@@ -120,8 +103,13 @@ const organizePdf: Engine = async (fd) => {
   }
 
   const out = await PDFDocument.create();
-  const pages = await out.copyPages(src, keep);
-  pages.forEach((p) => out.addPage(p));
+  const pages = await appendPages(out, src, keep);
+  if (rotations) {
+    const turns = rotations.split(",").map(Number);
+    if (turns.length !== pages.length) throw new ApiError("rotations must list one value per page in order");
+    if (turns.some((turn) => turn % 90 !== 0)) throw new ApiError("Each rotation must be a multiple of 90");
+    pages.forEach((page, i) => turnPage(page, turns[i]));
+  }
   return fileResponse(await out.save(), "organized.pdf");
 };
 
@@ -185,6 +173,7 @@ const pageNumbers: Engine = async (fd) => {
 
   const doc = await loadPdf(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  requireLatinText(font, template);
   const total = doc.getPageCount();
   const [vert, horiz] = position.split("-");
 
@@ -204,8 +193,41 @@ const pageNumbers: Engine = async (fd) => {
   return fileResponse(await doc.save(), "numbered.pdf");
 };
 
+/** The built-in PDF fonts only cover Latin text; say so instead of failing vaguely. */
+function requireLatinText(font: PDFFont, text: string) {
+  try {
+    font.encodeText(text);
+  } catch {
+    throw new ApiError("This tool can only draw Latin letters, numbers, and common symbols. Try different text.");
+  }
+}
+
+const WATERMARK_MARGIN = 36;
+
+/** Where drawText must start so the rotated text's bounding box lands at `position`. */
+function watermarkOrigin(position: string, rotation: number, page: [number, number], text: [number, number]) {
+  const turn = ((rotation % 360) + 360) % 360;
+  const [textWidth, textHeight] = text;
+  const [boxWidth, boxHeight] = turn % 180 ? [textHeight, textWidth] : [textWidth, textHeight];
+  const right = page[0] - WATERMARK_MARGIN - boxWidth;
+  const top = page[1] - WATERMARK_MARGIN - boxHeight;
+  const corners: Record<string, [number, number]> = {
+    "top-left": [WATERMARK_MARGIN, top],
+    "top-right": [right, top],
+    "bottom-left": [WATERMARK_MARGIN, WATERMARK_MARGIN],
+    "bottom-right": [right, WATERMARK_MARGIN],
+  };
+  const [x, y] = corners[position] ?? [(page[0] - boxWidth) / 2, (page[1] - boxHeight) / 2];
+  // Text turns counter-clockwise around its start, so the start is a
+  // different corner of the box for each quarter turn.
+  if (turn === 90) return { x: x + boxWidth, y };
+  if (turn === 180) return { x: x + boxWidth, y: y + boxHeight };
+  if (turn === 270) return { x, y: y + boxHeight };
+  return { x, y };
+}
+
 function drawWatermarkText(
-  page: ReturnType<PDFDocument["getPages"]>[number],
+  page: PDFPage,
   font: PDFFont,
   text: string,
   x: number,
@@ -239,6 +261,7 @@ const watermark: Engine = async (fd) => {
 
   const doc = await loadPdf(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  requireLatinText(font, text);
 
   for (const page of doc.getPages()) {
     const { width, height } = page.getSize();
@@ -249,16 +272,15 @@ const watermark: Engine = async (fd) => {
         }
       }
     } else {
-      const size = 28;
-      const tw = font.widthOfTextAtSize(text, size);
-      const spots: Record<string, [number, number]> = {
-        "center": [(width - tw) / 2, height / 2],
-        "top-left": [36, height - 36 - size],
-        "top-right": [width - 36 - tw, height - 36 - size],
-        "bottom-left": [36, 36],
-        "bottom-right": [width - 36 - tw, 36],
-      };
-      const [x, y] = spots[position] ?? spots["center"];
+      // Long text shrinks to fit rather than running off the page.
+      const room = (rotation % 180 ? height : width) - 2 * WATERMARK_MARGIN;
+      const size = Math.min(28, (28 * room) / font.widthOfTextAtSize(text, 28));
+      const { x, y } = watermarkOrigin(
+        position,
+        rotation,
+        [width, height],
+        [font.widthOfTextAtSize(text, size), font.heightAtSize(size, { descender: false })],
+      );
       drawWatermarkText(page, font, text, x, y, size, opacity, rotation);
     }
   }

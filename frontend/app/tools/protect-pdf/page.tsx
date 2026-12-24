@@ -27,6 +27,8 @@ export default function ProtectPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="protect-pdf"
+          files={files}
           canRun={files.length === 1 && password.length >= 4}
           fallbackFilename="protected.pdf"
           runLabel="Protect PDF"

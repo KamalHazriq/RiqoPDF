@@ -15,6 +15,8 @@ export default function JpgToPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="jpg-to-pdf"
+          files={files}
           canRun={files.length >= 1}
           fallbackFilename="converted.pdf"
           runLabel="Convert to PDF"

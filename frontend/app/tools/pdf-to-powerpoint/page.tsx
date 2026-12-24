@@ -15,6 +15,8 @@ export default function PdfToPowerpointPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-powerpoint"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.pptx"
           runLabel="Convert to PowerPoint"

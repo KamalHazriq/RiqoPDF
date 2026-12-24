@@ -77,6 +77,8 @@ export default function CompressPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="compress-pdf"
+          files={files}
           canRun={canRun}
           fallbackFilename="compressed.pdf"
           runLabel="Compress PDF"
@@ -96,7 +98,9 @@ export default function CompressPdfPage() {
             return (
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm text-neutral-500">
-                  {formatBytes(original)} → {formatBytes(compressed)} ({reduction}% smaller)
+                  {compressed < original
+                    ? `${formatBytes(original)} → ${formatBytes(compressed)} (${reduction}% smaller)`
+                    : `Already compact at ${formatBytes(original)}, so this is your original, unchanged.`}
                 </p>
                 {targetMet === "false" && (
                   <p className="text-xs text-amber-600 dark:text-amber-400">

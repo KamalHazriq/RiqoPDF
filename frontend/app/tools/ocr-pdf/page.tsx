@@ -46,6 +46,8 @@ export default function OcrPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="ocr-pdf"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="searchable.pdf"
           runLabel="Run OCR"

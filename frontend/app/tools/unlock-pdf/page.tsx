@@ -27,6 +27,8 @@ export default function UnlockPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="unlock-pdf"
+          files={files}
           canRun={files.length === 1 && password.length > 0}
           fallbackFilename="unlocked.pdf"
           runLabel="Unlock PDF"

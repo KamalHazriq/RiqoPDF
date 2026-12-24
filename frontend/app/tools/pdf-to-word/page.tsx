@@ -15,6 +15,8 @@ export default function PdfToWordPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-word"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="converted.docx"
           runLabel="Convert to Word"

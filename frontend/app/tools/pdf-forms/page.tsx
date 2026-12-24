@@ -147,6 +147,8 @@ export default function PdfFormsPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-forms"
+          files={files}
           canRun={canRun}
           fallbackFilename="form.pdf"
           runLabel="Add form fields"

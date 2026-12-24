@@ -15,6 +15,8 @@ export default function PdfToJpgPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          tool="pdf-to-jpg"
+          files={files}
           canRun={files.length === 1}
           fallbackFilename="pages.zip"
           runLabel="Convert to JPG"

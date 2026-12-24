@@ -22,6 +22,8 @@ export default function MergePdfPage() {
       />
       <div className="mt-6">
         <ProcessFlow
+          tool="merge-pdf"
+          files={files}
           canRun={files.length >= 2}
           fallbackFilename="merged.pdf"
           runLabel={files.length < 2 ? "Add at least 2 PDFs" : `Merge ${files.length} PDFs`}

@@ -21,7 +21,7 @@ export const CATEGORIES: ToolCategory[] = [
     tools: [
       { slug: "merge-pdf", local: true, name: "Merge PDF", description: "Combine multiple PDFs into one document.", icon: "Layers", status: "available" },
       { slug: "split-pdf", local: true, name: "Split PDF", description: "Extract selected pages or split every page.", icon: "Scissors", status: "available" },
-      { slug: "organize-pdf", local: true, name: "Organize PDF", description: "Delete, reorder, or duplicate pages.", icon: "ListOrdered", status: "available" },
+      { slug: "organize-pdf", local: true, name: "Organize PDF", description: "Reorder, rotate, duplicate, or delete pages.", icon: "ListOrdered", status: "available" },
       { slug: "rotate-pdf", local: true, name: "Rotate PDF", description: "Rotate selected pages to the correct orientation.", icon: "RotateCw", status: "available" },
       { slug: "crop-pdf", local: true, name: "Crop PDF", description: "Crop margins or selected pages.", icon: "Crop", status: "available" },
       { slug: "page-numbers", local: true, name: "Page Numbers", description: "Add customizable page numbers.", icon: "Hash", status: "available" },
