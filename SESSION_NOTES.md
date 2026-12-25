@@ -52,9 +52,19 @@ missing. Storing anything was ruled out again, which rules out signature request
 - Sharing and "Open with" depend on the browser: Chrome and Edge have them.
 
 ### License
-- The owner chose the AGPL (used here as "version 3 only"), the license PyMuPDF and Ghostscript
-  already have. Every page links to the source code (`site-footer.tsx`). A new
-  dependency has to have a license that fits with it.
+- The owner chose the AGPL (used here as "version 3 only"), the license PyMuPDF and
+  Ghostscript already have. Every page links to the source code (`site-footer.tsx`).
+  A new dependency has to have a license that fits with it.
+
+### Package updates
+Taken: every small update, framer-motion 14, pytest 9, and new major versions of five
+GitHub actions. Left for later:
+- **ocrmypdf 17 with pikepdf 10** (they need each other): refuses PDF/A for a file
+  whose Chinese, Japanese, or Korean fonts aren't inside it, which works now.
+- **pdfjs-dist 6**: `destroy()` is gone from documents and `render()` wants the
+  canvas, so 8 files have to change, and every preview has to be checked.
+- **typescript 7**: eslint-config-next only takes versions below 6.1.
+- **eslint 10**: runs, but three of the plugins in eslint-config-next don't support it.
 
 ---
 
