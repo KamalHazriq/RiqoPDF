@@ -1,6 +1,7 @@
 "use client";
 
 import { ShieldCheck } from "lucide-react";
+import { SiteFooter } from "@/components/site-footer";
 import { ToolCard } from "@/components/tool-card";
 import { LanguagePicker } from "@/components/language";
 import { InstallButton } from "@/components/offline-support";
@@ -53,9 +54,7 @@ export default function Home() {
         ))}
       </main>
 
-      <footer className="border-t border-neutral-200 py-8 text-center text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
-        RiqoPDF — a free, privacy-first PDF toolkit.
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

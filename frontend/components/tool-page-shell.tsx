@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LanguagePicker } from "@/components/language";
+import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function ToolPageShell({
@@ -39,6 +40,7 @@ export function ToolPageShell({
         <p className="mt-2 text-neutral-500 dark:text-neutral-400">{description}</p>
         <div className="mt-8">{children}</div>
       </main>
+      <SiteFooter />
     </div>
   );
 }
