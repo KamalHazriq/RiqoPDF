@@ -1,6 +1,9 @@
+"use client"; // So its texts are in the visitor's language.
+
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LanguagePicker } from "@/components/language";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function ToolPageShell({
@@ -25,7 +28,10 @@ export function ToolPageShell({
             <ArrowLeft size={16} />
             All tools
           </Link>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LanguagePicker />
+            <ThemeToggle />
+          </div>
         </div>
       </header>
       <main className={cn("mx-auto w-full flex-1 px-6 py-12", wide ? "max-w-5xl" : "max-w-2xl")}>

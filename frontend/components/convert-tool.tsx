@@ -22,18 +22,7 @@ interface ConvertToolProps {
   fields?: Record<string, string>;
   children?: ReactNode;
   ready?: boolean;
-  renderResultInfo?: (res: Response) => ReactNode;
-}
-
-/** Most devices read a scan much faster than the small free server, which still does it if this fails. */
-async function readScans(file: File, language: Language): Promise<File> {
-  try {
-    const { addTextLayer } = await import("@/lib/ocr");
-    const read = await addTextLayer(file, [language], false);
-    return read ? new File([read.bytes as BlobPart], file.name, { type: file.type }) : file;
-  } catch {
-    return file;
-  }
+  renderResultInfo?: (res: Response, blob: Blob) => ReactNode;
 }
 
 /** A page for tools that turn each file into another one, any number at a time. */
@@ -83,11 +72,11 @@ export function ConvertTool({
           canRun={files.length > 0 && ready}
           fallbackFilename={fallbackFilename}
           runLabel={runLabel}
-          renderResultInfo={(res) => {
+          renderResultInfo={(res, blob) => {
             const scanned = Number(res.headers.get("x-scanned-pages"));
             return (
               <>
-                {renderResultInfo?.(res)}
+                {renderResultInfo?.(res, blob)}
                 {scanned > 0 && (
                   <p className="text-center text-sm text-neutral-500 dark:text-neutral-400">
                     Read {scanned} scanned {scanned === 1 ? "page" : "pages"}. Check names and numbers: reading a scan is never perfect.
@@ -96,9 +85,9 @@ export function ConvertTool({
               </>
             );
           }}
-          run={async (file) => {
+          run={(file) => {
             const formData = new FormData();
-            formData.append("file", readsScans ? await readScans(file, language) : file);
+            formData.append("file", file);
             for (const [name, value] of Object.entries(sent)) formData.append(name, value);
             return callTool(tool, formData);
           }}

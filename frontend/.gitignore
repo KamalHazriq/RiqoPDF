@@ -47,3 +47,6 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# Python packages for the browser, downloaded by scripts/copy-assets.mjs
+/.cache/

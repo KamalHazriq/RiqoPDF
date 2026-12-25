@@ -244,7 +244,7 @@ def test_redact_rejects_bad_areas(client, sample_pdf, areas):
 
 
 def test_redact_refuses_when_text_survives(client, sample_pdf, monkeypatch):
-    import app.redaction as redaction
+    import app.engine.redaction as redaction
 
     monkeypatch.setattr(redaction, "_redact_pages", lambda *args: 1)
     res = run(client, "redact-pdf", sample_pdf.read_bytes(), search_text="Hello")

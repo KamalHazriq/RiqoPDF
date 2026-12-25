@@ -1,12 +1,10 @@
 import Link from "next/link";
-import * as Icons from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Tool } from "@/lib/tools-catalog";
 
 export function ToolCard({ tool }: { tool: Tool }) {
-  const Icon = (Icons[tool.icon as keyof typeof Icons] as LucideIcon) ?? Icons.File;
+  const Icon = tool.icon;
   const isAvailable = tool.status === "available";
 
   const content = (

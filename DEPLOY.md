@@ -1,9 +1,9 @@
 # Deploying the backend
 
 The frontend is already live on GitHub Pages, but Pages only serves static
-files — it can't run the FastAPI backend, so 12 of the 29 tools (anything
-needing Ghostscript, LibreOffice, or server-side PyMuPDF processing) show a
-"backend not reachable" message there. Deploying the backend anywhere that
+files. It can't run the FastAPI backend, so 4 of the 32 tools (Word, Excel, and
+PowerPoint to PDF, and PDF/A) show a "couldn't reach the server" message there
+without one. Deploying the backend anywhere that
 runs Docker fixes that. Below are the two free options; either works, `render.yaml`
 and `railway.json` are prepped for both.
 
@@ -22,7 +22,8 @@ side.
    `https://riqopdf-backend-xxxx.onrender.com`.
 4. **Free-tier note:** the service spins down after ~15 minutes idle and
    takes ~30-60s to wake on the next request — expect a slow first request
-   after a quiet period.
+   after a quiet period. To keep it awake, have a free uptime monitor open
+   `/api/health` every 5 minutes (it isn't rate-limited), or use a paid plan.
 
 ### If you'd rather click through the UI instead of using the blueprint
 - **New → Web Service** → connect the repo.
@@ -59,8 +60,8 @@ env:
   NEXT_PUBLIC_API_BASE: https://your-backend-url-here
 ```
 
-Push to `master` (or re-run the workflow) and all 29 tools go live on
-https://kamalhazriq.github.io/RiqoPDF/ — the 8 browser tools keep processing
+Push to `master` (or re-run the workflow) and all 32 tools go live on
+https://kamalhazriq.github.io/RiqoPDF/ — the 28 browser tools keep processing
 locally as before; the rest now reach your deployed backend instead of
 `localhost:8000`.
 
@@ -71,5 +72,12 @@ curl https://your-backend-url-here/api/health
 # {"status":"ok"}
 ```
 
-Then on the live site, try **Compress PDF** (a backend-only tool) — it
-should succeed instead of showing the "backend not reachable" notice.
+Then on the live site, try **Word to PDF** (a backend-only tool) — it
+should succeed instead of showing the "couldn't reach the server" notice.
+
+## Size of the site
+
+The site is about 700 MB, nearly all of it the models for Translate. GitHub Pages
+allows 1 GB, and asks sites to stay under 100 GB of downloads a month. A visitor
+only gets the languages they use, 15 to 40 MB each, once. If the site gets close
+to that limit, leave out directions in `frontend/scripts/translation-models.json`.

@@ -184,55 +184,47 @@ test("scan: finds the paper in a photo and flattens it onto an A4 page", async (
 test("many files: one result each, one bad file doesn't stop the rest, and a busy server is waited for", async ({ page }) => {
   const calls: string[] = [];
   const cors = { "access-control-allow-origin": "*", "access-control-expose-headers": "Content-Disposition, Retry-After" };
-  await page.route("**/api/tools/pdf-to-word", async (route) => {
+  await page.route("**/api/tools/word-to-pdf", async (route) => {
     const name = /filename="([^"]+)"/.exec(route.request().postDataBuffer()!.toString("latin1"))![1];
     calls.push(name);
-    if (name === "bad.pdf") return route.fulfill({ status: 400, json: { detail: "Could not read this PDF" }, headers: cors });
-    if (calls.filter((call) => call === "busy.pdf").length === 1 && name === "busy.pdf") {
+    if (name === "bad.docx") return route.fulfill({ status: 400, json: { detail: "Could not read this document" }, headers: cors });
+    if (calls.filter((call) => call === "busy.docx").length === 1 && name === "busy.docx") {
       return route.fulfill({ status: 429, json: { error: "Too many requests" }, headers: { ...cors, "retry-after": "1" } });
     }
-    return route.fulfill({ body: `converted ${name}`, headers: { ...cors, "content-disposition": 'attachment; filename="converted.docx"' } });
+    return route.fulfill({ body: `converted ${name}`, headers: { ...cors, "content-disposition": 'attachment; filename="converted.pdf"' } });
   });
-  await page.goto("/tools/pdf-to-word");
-  const pdf = await samplePdf();
+  await page.goto("/tools/word-to-pdf");
   await page.locator('input[type="file"]').setInputFiles([
-    await upload(pdf, "a.pdf"),
-    await upload(pdf, "bad.pdf"),
-    await upload(pdf, "busy.pdf"),
+    ...["a.docx", "bad.docx", "busy.docx"].map((name) => ({ name, mimeType: "", buffer: Buffer.from("x") })),
     { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") },
   ]);
   await expect(page.getByText("One file was skipped")).toBeVisible();
-  await page.getByRole("button", { name: "Convert to Word (3 files)" }).click();
+  await page.getByRole("button", { name: "Convert to PDF (3 files)" }).click();
   await expect(page.getByText("2 of 3 files are ready")).toBeVisible();
-  await expect(page.getByText("bad.pdf: Could not read this PDF")).toBeVisible();
-  expect(calls).toEqual(["a.pdf", "bad.pdf", "busy.pdf", "busy.pdf"]);
+  await expect(page.getByText("bad.docx: Could not read this document")).toBeVisible();
+  expect(calls).toEqual(["a.docx", "bad.docx", "busy.docx", "busy.docx"]);
   const zip = await JSZip.loadAsync(await save(page, "Download all"));
-  expect(Object.keys(zip.files)).toEqual(["a.docx", "busy.docx"]);
-  expect(await zip.file("busy.docx")!.async("string")).toBe("converted busy.pdf");
+  expect(Object.keys(zip.files)).toEqual(["a.pdf", "busy.pdf"]);
+  expect(await zip.file("busy.pdf")!.async("string")).toBe("converted busy.docx");
 });
 
-test("redact: sends the typed text, picked suggestions and drawn areas", async ({ page }) => {
-  let sent = "";
-  await page.route("**/api/tools/redact-pdf", (route) => {
-    sent = route.request().postDataBuffer()!.toString("utf8");
-    return route.fulfill({ body: "x", headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "X-Redaction-Count", "x-redaction-count": "3" } });
-  });
+test("redact: removes the typed text, picked suggestions and drawn areas", async ({ page }) => {
+  test.slow(); // Python has to start.
   await page.goto("/tools/redact-pdf");
-  await page.locator('input[type="file"]').setInputFiles(await upload(await letter("Write to ada@example.com", "or call +60 12-345 6789")));
+  await page.locator('input[type="file"]').setInputFiles(await upload(await letter("Ada Lovelace wrote this", "Write to ada@example.com", "or call +60 12-345 6789", "Room 7", "Room 8")));
   await page.getByLabel("Text to remove").fill("Ada Lovelace");
   await page.getByText("ada@example.com").click();
   const sheet = page.getByTestId("page-overlay");
   const { width, height } = (await sheet.boundingBox())!;
-  await sheet.hover({ position: { x: width * 0.5, y: height * 0.5 } });
+  await sheet.hover({ position: { x: width * 0.05, y: height * 0.27 } }); // Around "Room 7".
   await page.mouse.down();
-  await sheet.hover({ position: { x: width * 0.75, y: height * 0.6 } });
+  await sheet.hover({ position: { x: width * 0.5, y: height * 0.31 } });
   await page.mouse.up();
   await expect(page.getByText("1 marked")).toBeVisible();
   await page.getByRole("button", { name: "Redact PDF" }).click();
-  await expect(page.getByText("Removed from 3 places")).toBeVisible();
-  expect(sent).toMatch(/name="search_text"\r\n\r\nAda Lovelace\r?\nada@example.com\r\n/);
-  const [area] = JSON.parse(/name="areas"\r\n\r\n(.*?)\r\n/.exec(sent)![1]);
-  expect(area).toMatchObject({ page: 1, x: expect.closeTo(50, 0), y: expect.closeTo(50, 0), width: expect.closeTo(25, 0), height: expect.closeTo(10, 0) });
+  await expect(page.getByText("Removed from 3 places")).toBeVisible({ timeout: 60_000 });
+  const left = await seenText(await save(page, "Download report-redacted.pdf"));
+  expect(left.map(({ text }) => text).join(" ").replace(/\s+/g, " ").trim()).toBe("wrote this Write to or call +60 12-345 6789 Room 8");
 });
 
 test("private data is recognised, and ordinary numbers aren't", () => {

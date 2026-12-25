@@ -23,7 +23,7 @@ one-shot upload → process → download; nothing is stored permanently.
 
 Completely free where the category leader (iLovePDF) gates tools behind ads,
 paywalls, or accounts, and privacy-first where competitors upload files to servers
-by default: 17 of 29 tools run entirely in the browser (files never leave the
+by default: 28 of 32 tools run entirely in the browser (files never leave the
 device), and every backend-processed file is deleted immediately after the
 response (10-minute TTL sweeper as backstop). No database, no login, no tracking
 of document contents.
@@ -31,12 +31,11 @@ of document contents.
 ## Operating Context
 
 - Tool marketplace–style dashboard, categorized: Organize PDF, Optimize PDF,
-  Convert PDF, Edit PDF, PDF Security, Document Scanning, AI features
-  (planned).
+  Convert PDF, Edit PDF, PDF Security, PDF Intelligence.
 - Per-tool page flow: upload → configure options → processing → preview/download.
-- Two execution paths per tool: client-side (pdf-lib/pdfjs-dist/qpdf/Tesseract, badged "In your
-  browser") or backend (FastAPI + PyMuPDF/LibreOffice/Ghostscript, badged
-  otherwise on the static-export deploy).
+- Two execution paths per tool: client-side (pdf-lib, pdf.js, qpdf, Tesseract,
+  PyMuPDF, Bergamot; badged "In your browser") or backend (FastAPI + LibreOffice
+  and Ghostscript).
 - Deployed as: frontend static-exported to GitHub Pages
   (https://kamalhazriq.github.io/RiqoPDF/), backend on Render free tier
   (https://riqopdf-backend.onrender.com — cold-starts after ~15 min idle,
@@ -44,20 +43,23 @@ of document contents.
 
 ## Capabilities and Constraints
 
-- 29 tools shipped across Organize (Merge, Split, Organize, Rotate, Crop, Page
+- 32 tools shipped across Organize (Merge, Split, Organize, Rotate, Crop, Page
   Numbers), Optimize (Compress, Repair, PDF/A), Convert (PDF↔Word/Excel/PowerPoint,
-  PDF→JPG, JPG→PDF, PDF→HTML, PDF→Markdown), Edit (visual Edit PDF, Watermark,
-  Redact, Forms, Sign, Compare), Security (Protect, Unlock), and Scanning (Scan
-  to PDF, OCR).
+  PDF→JPG, JPG→PDF, PDF→HTML, PDF→Markdown, web page→PDF), Edit (visual Edit PDF, Watermark,
+  Redact, Forms, Sign, Compare), Security (Protect, Unlock), and Intelligence (Scan
+  to PDF, OCR, Summarize, Translate).
 - No database, no accounts, no auth — upload/process/download only.
-- 100 MB upload cap; 30 requests a minute per IP.
+- The four server tools have a 100 MB upload cap and 30 requests a minute per IP.
+  Browser tools are limited by the device's memory: 200 to 400 MB files worked.
 - OCR PDF runs in the browser with Tesseract (`tesseract.js`), in
   17 languages, including the original spec's (English, Malay, Chinese,
   Japanese).
 - Installable, and the browser tools work offline once installed.
-- Undecided: Phase 4 AI features (summarize/translate/chat) will need an LLM
-  API key and are the natural point a database/auth gets introduced — not
-  committed to yet.
+- Summarize and Translate need no key and send nothing anywhere: the models run on
+  the visitor's device.
+- The interface is in 6 languages, picked from the browser's own setting.
+- Out by the owner's decision: anything that stores files or needs accounts, so no
+  requests for other people's signatures and no "chat with PDF" history.
 
 ## Brand Commitments
 
@@ -86,8 +88,8 @@ of document contents.
    preview, and the preview is made by the same code that saves the file.
 4. Every tool must degrade honestly on the static (GitHub Pages) deploy —
    backend-dependent tools say so, they don't silently fail.
-5. Don't build ahead of a phase (spec's own Phase 1–4 ordering) — every
-   non-AI tool in the spec is built; AI features are what's left.
+5. Every text is translated. A new one goes in every file in
+   `frontend/lib/i18n/languages/`; a test fails otherwise.
 
 ## Accessibility & Inclusion
 

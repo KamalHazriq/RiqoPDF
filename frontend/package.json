@@ -8,6 +8,7 @@
     "prebuild": "node scripts/copy-assets.mjs",
     "build": "next build",
     "postbuild": "node scripts/list-offline-files.mjs",
+    "translation-models": "node scripts/get-translation-models.mjs",
     "start": "next start",
     "lint": "eslint"
   },
@@ -17,6 +18,7 @@
     "clsx": "^2.1.1",
     "diff": "^10.0.1",
     "framer-motion": "^12.43.0",
+    "franc": "^6.2.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.52.0",
     "next": "^15.5.31",
@@ -52,6 +54,7 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
+    "pyodide": "^0.29.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   },

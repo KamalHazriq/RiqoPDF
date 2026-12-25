@@ -9,6 +9,8 @@ import type { Annotation } from "./pdf-editor-types";
 import { boxOnPage, viewSize } from "./page-geometry";
 import { appendPages } from "./pdf-pages";
 import { parsePageGroups, parsePageIndices, parsePageSequence } from "./page-spec";
+import type { Method, SummaryLength } from "./summarize";
+import { SHARED_TOOLS } from "./tools-catalog";
 import { centredOn, drawUnderneath, imageStamp, textStamp, turnedSize, type FontFamily, type Stamp } from "./stamps";
 
 /**
@@ -402,15 +404,30 @@ const removePassword: Engine = async (fd) => {
 };
 
 const ocrPdf: Engine = async (fd) => {
-  const { addTextLayer } = await import("./ocr");
+  const { addTextLayer, pagesWithoutText } = await import("./ocr");
   const file = fd.get("file") as File;
   await loadPdf(file); // Says what's wrong if the file can't be opened.
-  const result = await addTextLayer(file, text(fd, "language", "eng").split("+"), text(fd, "straighten") === "true");
-  if (!result) throw new ApiError("Every page of this PDF already has text you can search and copy.");
+  const scans = await pagesWithoutText(file);
+  if (!scans.length) throw new ApiError("Every page of this PDF already has text you can search and copy.");
+  const result = await addTextLayer(file, scans, text(fd, "language", "eng").split("+"), text(fd, "straighten") === "true");
   return fileResponse(result.bytes, "searchable.pdf", { "x-scanned-pages": String(result.pagesRead) });
 };
 
+/** Shared with the server: see backend/app/engine. */
+const shared =
+  (tool: string): Engine =>
+  async (fd) => {
+    const { runOnDevice } = await import("./engine");
+    const file = fd.get("file") as File;
+    const options = Object.fromEntries([...fd].filter((field): field is [string, string] => typeof field[1] === "string"));
+    return runOnDevice(tool, file, { title: file.name.replace(/\.pdf$/i, ""), ...options });
+  };
+
 export const clientEngines: Record<string, Engine> = {
+  ...Object.fromEntries(SHARED_TOOLS.map((tool) => [tool, shared(tool)])),
+  "translate-pdf": async (fd) => (await import("./translate")).translatePdf(fd.get("file") as File, text(fd, "from"), text(fd, "to")),
+  "summarize-pdf": async (fd) =>
+    (await import("./summarize")).summarizePdf(fd.get("file") as File, text(fd, "method") as Method, text(fd, "length") as SummaryLength, text(fd, "language")),
   "ocr-pdf": ocrPdf,
   "pdf-to-jpg": pdfToJpg,
   "protect-pdf": addPassword,

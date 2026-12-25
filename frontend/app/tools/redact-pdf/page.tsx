@@ -77,7 +77,7 @@ export default function RedactPdfPage() {
                   rows={4}
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
-                  placeholder={"e.g. Jane Smith\n+60 12-345 6789"}
+                  placeholder={"Jane Smith\n+60 12-345 6789"}
                   className={inputClass}
                 />
               )}
@@ -223,7 +223,7 @@ function Suggestions({ doc, terms, onToggle }: { doc: PDFDocumentProxy; terms: s
             className="cursor-pointer rounded-full border border-neutral-200 px-3 py-1 text-xs transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary dark:border-neutral-800 dark:has-[:checked]:border-primary"
           >
             <input type="checkbox" aria-label={`${kind}: ${text}`} checked={terms.includes(text)} onChange={() => onToggle(text)} className="sr-only" />
-            {text}
+            <span translate="no">{text}</span>
           </label>
         ))}
       </div>

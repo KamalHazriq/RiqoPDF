@@ -47,6 +47,18 @@ async function startReaders(languages: string[], count: number): Promise<Schedul
   return scheduler;
 }
 
+/** The pages (0-based) without any text. */
+export async function pagesWithoutText(file: File): Promise<number[]> {
+  const doc = await openPdfForPreview(file);
+  try {
+    const pages: number[] = [];
+    for (let i = 0; i < doc.numPages; i++) if (!(await hasText(doc, i + 1))) pages.push(i);
+    return pages;
+  } finally {
+    doc.destroy();
+  }
+}
+
 async function hasText(doc: PDFDocumentProxy, pageNumber: number): Promise<boolean> {
   const { items } = await (await doc.getPage(pageNumber)).getTextContent();
   return items.some((item) => "str" in item && item.str.trim());
@@ -130,22 +142,15 @@ function straightenContent(page: PDFPage, radians: number) {
 }
 
 export interface OcrResult {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   pagesRead: number;
 }
 
-/**
- * Make the scanned pages of a PDF searchable. Pages that already have text are
- * left alone, and null means every page does.
- */
-export async function addTextLayer(file: File, languages: string[], straighten: boolean): Promise<OcrResult | null> {
+/** Make these pages (0-based) of a PDF searchable. */
+export async function addTextLayer(file: File, scans: number[], languages: string[], straighten: boolean): Promise<OcrResult> {
   const preview = await openPdfForPreview(file);
   let readers: Scheduler | undefined;
   try {
-    const scans: number[] = [];
-    for (let i = 0; i < preview.numPages; i++) if (!(await hasText(preview, i + 1))) scans.push(i);
-    if (!scans.length) return null;
-
     const doc = await PDFDocument.load(await file.arrayBuffer());
     // Leave a processor free, so the page stays responsive.
     const count = Math.max(1, Math.min(MAX_WORKERS, scans.length, (navigator.hardwareConcurrency || 2) - 1));
@@ -179,7 +184,7 @@ export async function addTextLayer(file: File, languages: string[], straighten: 
       const [text] = await doc.embedPdf(layer);
       page.drawPage(text, { ...placeOnView(page, 0, 0), width, height });
     }
-    return { bytes: await doc.save(), pagesRead: readings.size };
+    return { bytes: (await doc.save()) as Uint8Array<ArrayBuffer>, pagesRead: readings.size };
   } finally {
     reportProgress("");
     await readers?.terminate();

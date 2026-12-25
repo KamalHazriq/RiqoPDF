@@ -1,16 +1,9 @@
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import Element, Run, Table, Text, document_pages
-from ..text_layer import read_scans
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .scans import read_page_count
+from .structure import Element, Run, Table, Text, document_pages
 
 SPECIAL = re.compile(r"([\\`*<\[\]]|(?<!\w)_|_(?!\w))")
 LINE_START = re.compile(r"^(#{1,6}\s|>|[-+]\s|\d+[.)]\s)")
@@ -72,22 +65,7 @@ def write_markdown(src: Path, out: Path, scanned: bool = False) -> None:
     out.write_text("\n\n".join(page for page in pages if page) + "\n", encoding="utf-8")
 
 
-@router.post("/pdf-to-markdown")
-def pdf_to_markdown(file: UploadFile = File(...), language: str = Form("eng")):
-    require_pdf(file.filename)
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    save_pdf(file, src)
-    out_path = job_dir / "converted.md"
-
-    with cleaned_up_on_failure(job_dir, "convert PDF to Markdown"):
-        src, scanned = read_scans(src, language)
-        write_markdown(src, out_path, bool(scanned))
-
-    return FileResponse(
-        out_path,
-        media_type="text/markdown",
-        filename="converted.md",
-        headers={"X-Scanned-Pages": str(scanned)},
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    scanned = read_page_count(src)
+    write_markdown(src, out, bool(scanned))
+    return {"X-Scanned-Pages": str(scanned)}

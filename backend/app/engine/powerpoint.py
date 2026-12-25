@@ -1,22 +1,15 @@
 import io
 from pathlib import Path
 
-import fitz  # PyMuPDF
-from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
+import pymupdf as fitz
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.util import Pt
-from starlette.background import BackgroundTask
 
-from ..fonts import office_font
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import BOLD, ITALIC, SYMBOL_BULLETS, extract_picture, join_lines
-from ..text_layer import read_scans
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .fonts import office_font
+from .scans import read_page_count
+from .structure import BOLD, ITALIC, SYMBOL_BULLETS, extract_picture, join_lines
 
 BACKGROUND_DPI = 150
 
@@ -161,24 +154,7 @@ def write_slides(src: Path, out: Path, scanned: bool = False) -> None:
     deck.save(str(out))
 
 
-@router.post("/pdf-to-powerpoint")
-def pdf_to_powerpoint(file: UploadFile = File(...), language: str = Form("eng")):
-    """One slide per page, with paragraphs as editable text boxes and photos as
-    separate pictures, over the page's own lines and shading."""
-    require_pdf(file.filename)
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    save_pdf(file, src)
-    out_path = job_dir / "converted.pptx"
-
-    with cleaned_up_on_failure(job_dir, "convert PDF to PowerPoint"):
-        src, scanned = read_scans(src, language)
-        write_slides(src, out_path, scanned=bool(scanned))
-
-    return FileResponse(
-        out_path,
-        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        filename="converted.pptx",
-        headers={"X-Scanned-Pages": str(scanned)},
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    scanned = read_page_count(src)
+    write_slides(src, out, bool(scanned))
+    return {"X-Scanned-Pages": str(scanned)}

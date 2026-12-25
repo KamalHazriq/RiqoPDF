@@ -1,0 +1,8 @@
+**/node_modules
+**/.next
+**/out
+**/.cache
+**/.env*
+**/public/vendor
+**/__pycache__
+.git

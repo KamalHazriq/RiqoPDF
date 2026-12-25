@@ -3,15 +3,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import fitz  # PyMuPDF
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
+import pymupdf as fitz
+from pymupdf import mupdf
 
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .errors import ToolError
+from .pages import as_pdf
 
 # (image DPI target, JPEG quality) per level
 LEVELS = {
@@ -54,8 +50,10 @@ def recompress_image(doc: fitz.Document, xref: int, shown_width: float, dpi_targ
     # JPEG doesn't preserve.
     if doc.xref_get_key(xref, "ImageMask")[1] == "true" or doc.xref_get_key(xref, "Mask")[0] == "array":
         return
+    width = int(doc.xref_get_key(xref, "Width")[1] or 0)
+    scale = dpi_target * shown_width / 72 / width if width else 1
     try:
-        pix = fitz.Pixmap(doc, xref)
+        pix = _decoded(doc, xref, min(scale, 1))
     except Exception:
         return
     if pix.colorspace is None:
@@ -87,6 +85,16 @@ def recompress_image(doc: fitz.Document, xref: int, shown_width: float, dpi_targ
         doc.xref_set_key(xref, key, value)
 
 
+def _decoded(doc: fitz.Document, xref: int, scale: float) -> fitz.Pixmap:
+    """An image at `scale` or a bit larger. JPEGs can be read at a half or a
+    quarter of their size, which is much quicker for photos."""
+    image = mupdf.pdf_load_image(as_pdf(doc), mupdf.pdf_new_indirect(as_pdf(doc), xref, 0))
+    size = mupdf.FzMatrix(image.w() * scale, 0, 0, image.h() * scale, 0, 0)
+    everything = mupdf.FzIrect(fitz.FZ_MIN_INF_RECT, fitz.FZ_MIN_INF_RECT, fitz.FZ_MAX_INF_RECT, fitz.FZ_MAX_INF_RECT)
+    pixmap, *_ = mupdf.fz_get_pixmap_from_image(image, everything, size)
+    return fitz.Pixmap("raw", pixmap)
+
+
 def shown_widths(doc: fitz.Document) -> dict[int, float]:
     """Each image's xref and the widest it's shown, in points."""
     widths: dict[int, float] = {}
@@ -98,6 +106,51 @@ def shown_widths(doc: fitz.Document) -> dict[int, float]:
     return widths
 
 
+MAX_COMPARED_PAGES = 20
+FONTS_WORTH_SHRINKING = 0.02  # Of the file
+
+
+def _font_bytes(doc: fitz.Document) -> int:
+    descriptors = (xref for xref in range(1, doc.xref_length()) if doc.xref_get_key(xref, "Type")[1] == "/FontDescriptor")
+    files = {
+        int(value.split()[0])
+        for xref in descriptors
+        for key in ("FontFile", "FontFile2", "FontFile3")
+        for kind, value in [doc.xref_get_key(xref, key)]
+        if kind == "xref"
+    }
+    return sum(len(doc.xref_stream_raw(xref) or b"") for xref in files)
+
+
+def _pages_per_font(doc: fitz.Document) -> list[int]:
+    """The first page that uses each font."""
+    first: dict[int, int] = {}
+    for page in doc:
+        for xref, *_ in page.get_fonts():
+            first.setdefault(xref, page.number)
+    return sorted(set(first.values()))[:MAX_COMPARED_PAGES]
+
+
+def subset_fonts(src: Path, out: Path) -> Path:
+    """Keep only the letters each font is used for. Returns the file to go on
+    with, which is `src` when nothing was gained or a page came out different."""
+    with fitz.open(str(src)) as doc:
+        if doc.is_form_pdf:
+            return src  # People still have to type in those fonts.
+        if _font_bytes(doc) < src.stat().st_size * FONTS_WORTH_SHRINKING:
+            return src
+        pages = _pages_per_font(doc)
+        before = [doc[number].get_pixmap(dpi=72).digest for number in pages]
+        try:
+            doc.subset_fonts()
+            doc.save(out, garbage=4, deflate=True, use_objstms=True)
+        except Exception:
+            return src
+    with fitz.open(str(out)) as doc:
+        after = [doc[number].get_pixmap(dpi=72).digest for number in pages]
+    return out if after == before and out.stat().st_size < src.stat().st_size else src
+
+
 def shrink_images(src: str, out: str, dpi: int, quality: int) -> None:
     with fitz.open(src) as doc:
         for xref, width in shown_widths(doc).items():
@@ -106,14 +159,15 @@ def shrink_images(src: str, out: str, dpi: int, quality: int) -> None:
 
 
 def compress_to_level(src: Path, out: Path, level: str) -> None:
-    """Run both methods and keep the smaller file: Ghostscript wins on bloated
-    fonts and drawings, shrinking the images on photos."""
+    """Shrink the fonts and images. Where Ghostscript is installed, try that
+    as well and keep the smaller file: it can win on drawings."""
     attempts = [src]
-    ghostscript, shrunk = src.with_name("ghostscript.pdf"), src.with_name("shrunk.pdf")
+    ghostscript, shrunk = out.with_name("ghostscript.pdf"), out.with_name("shrunk.pdf")
     if not has_form_fields(src) and compress_with_ghostscript(str(src), str(ghostscript), level):
         attempts.append(ghostscript)
-    shrink_images(str(src), str(shrunk), *LEVELS[level])
-    attempts.append(shrunk)
+    lean = subset_fonts(src, out.with_name("fonts.pdf"))
+    shrink_images(str(lean), str(shrunk), *LEVELS[level])
+    attempts += [lean, shrunk]
     # `src` comes first, so it's also what you get when nothing beats it.
     shutil.copyfile(min(attempts, key=lambda path: path.stat().st_size), out)
 
@@ -137,6 +191,7 @@ def compress_to_target(src: Path, out: Path, target_bytes: int) -> None:
     if src.stat().st_size <= target_bytes:
         shutil.copyfile(src, out)
         return
+    src = subset_fonts(src, out.with_name("fonts.pdf"))
     low, high = 0, len(TARGET_SIZE_STEPS) - 1
     while low < high:
         middle = (low + high) // 2
@@ -148,49 +203,35 @@ def compress_to_target(src: Path, out: Path, target_bytes: int) -> None:
     shrink_images(str(src), str(out), *TARGET_SIZE_STEPS[low])
 
 
-@router.post("/compress-pdf")
-def compress_pdf(
-    file: UploadFile = File(...),
-    level: str = Form("recommended"),
-    target_size_kb: int | None = Form(None),
-):
-    require_pdf(file.filename)
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    level = options.get("level", "recommended")
     if level != "custom" and level not in LEVELS:
-        raise HTTPException(400, "level must be one of: extreme, recommended, low, custom")
-    if level == "custom" and (not target_size_kb or target_size_kb <= 0):
-        raise HTTPException(400, "target_size_kb must be a positive number for custom compression")
-
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    out_path = job_dir / "compressed.pdf"
-    save_pdf(file, src)
-
-    with cleaned_up_on_failure(job_dir, "compress PDF"):
-        if level == "custom":
-            compress_to_target(src, out_path, target_size_kb * 1024)
-        else:
-            compress_to_level(src, out_path, level)
+        raise ToolError(400, "level must be one of: extreme, recommended, low, custom")
+    target = 0
+    if level == "custom":
+        try:
+            target = int(options.get("target_size_kb", "")) * 1024
+        except ValueError:
+            pass
+        if target <= 0:
+            raise ToolError(400, "target_size_kb must be a positive number for custom compression")
+        compress_to_target(src, out, target)
+    else:
+        compress_to_level(src, out, level)
 
     # Re-encoding an already-compact PDF can make it bigger. Hand back the
     # original in that case instead of a "compressed" file that grew.
     original_size = src.stat().st_size
-    if out_path.stat().st_size >= original_size:
-        shutil.copyfile(src, out_path)
-    compressed_size = out_path.stat().st_size
+    if out.stat().st_size >= original_size:
+        shutil.copyfile(src, out)
+    compressed_size = out.stat().st_size
     reduction_pct = round((1 - compressed_size / original_size) * 100, 1) if original_size else 0
 
-    headers = {
+    facts = {
         "X-Original-Size": str(original_size),
         "X-Compressed-Size": str(compressed_size),
         "X-Reduction-Percent": str(reduction_pct),
     }
     if level == "custom":
-        headers["X-Target-Met"] = "true" if compressed_size <= target_size_kb * 1024 else "false"
-
-    return FileResponse(
-        out_path,
-        media_type="application/pdf",
-        filename="compressed.pdf",
-        headers=headers,
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+        facts["X-Target-Met"] = "true" if compressed_size <= target else "false"
+    return facts

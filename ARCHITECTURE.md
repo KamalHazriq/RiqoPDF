@@ -3,6 +3,43 @@
 This answers the five questions the project prompt asks for before coding starts
 (see `PROJECT_PROMPT.md`), then Phase 1 is implemented on top of it.
 
+## Where the work happens now
+
+The sections below are the original plan. Since then nearly everything moved
+into the browser: 28 of 32 tools never contact the backend.
+
+- **`backend/app/engine/`** is plain Python with no web framework in it: the
+  conversions, Compress, Redact, Repair, and the page-rewriting half of
+  Translate. The backend imports it, and `frontend/lib/engine.ts` runs the same
+  files in the browser with Pyodide, in a Web Worker. One implementation, two
+  places. `scripts/copy-assets.mjs` copies it into the site with the packages it
+  needs, so nothing comes from a CDN.
+- **Other engines in the browser:** pdf-lib (`client-tools.ts`), pdf.js, qpdf
+  (`encryption.ts`), Tesseract (`ocr.ts`), and Mozilla's Bergamot
+  (`translate.ts`, with its models served from our own site).
+- **A browser tool never falls back to the server by itself.** If a device can't
+  finish, the page offers the server as a button and says that it uploads.
+- **The backend** is left with what needs LibreOffice or Ghostscript: Word, Excel,
+  and PowerPoint to PDF, and PDF/A. Its routes for the other tools still work.
+
+### Interface languages
+
+The code has plain English in it, and no component calls a translation function.
+`jsxImportSource` in `tsconfig.json` points JSX at `frontend/lib/i18n/`, which
+looks up every text on its way to the page.
+
+- `languages/<code>.json` maps each English text to its translation. `{0}` stands
+  for a part that varies: `"Page {0}"` covers "Page 1", "Page 2", and so on.
+- Texts next to each other count as one sentence, but an element in between, such
+  as a link, splits it.
+- **The visitor's own text needs `translate="no"`** on its element: file names,
+  what they typed, anything from inside their PDF.
+- To add a language, add its file and its name in `translate.ts`.
+- A page must be a client component for its texts to change. `ToolPageShell` is
+  one, so its title and description always are.
+- After changing `tsconfig.json`, delete `.next`. Next keeps files it built with
+  the old setting.
+
 ## 1. System Architecture
 
 ```
@@ -161,9 +198,9 @@ PyMuPDF-extracted text/tables/page-images.
   that breaks from the rest of the app's numeric/percentage-input pattern
   by design — "editor" means WYSIWYG placement, not a form. Runs entirely
   in the browser like the other client-side tools.
-- **Phase 4:** AI features (OCR, summarizer, translate, chat-with-PDF) —
-  first phase that plausibly needs a database (auth, usage limits, job
-  history) and external LLM/OCR calls.
+- **Phase 4 (done, except chat):** OCR, Summarize, and Translate, all on the
+  visitor's device, so without the database or outside services this expected.
+  Chat with a PDF isn't built.
 
 ---
 

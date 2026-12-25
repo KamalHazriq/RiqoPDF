@@ -10,17 +10,15 @@ import { Uploader } from "@/components/uploader";
 import { callTool } from "@/lib/api";
 import { toFormData } from "@/lib/form-data";
 import { targetIndices } from "@/lib/page-spec";
+import { translate } from "@/lib/i18n/translate";
 import type { FontFamily } from "@/lib/stamps";
 import { usePdfPreview } from "@/lib/use-pdf-preview";
 
-const FORMATS = [
-  ["{n}", "1"],
-  ["Page {n}", "Page 1"],
-  ["{n} / {total}", "1 / 10"],
-  ["Page {n} of {total}", "Page 1 of 10"],
-  ["– {n} –", "– 1 –"],
-  ["custom", "Your own…"],
-] as const;
+const EXAMPLES = ["1", "Page 1", "1 / 10", "Page 1 of 10", "– 1 –"] as const;
+const FORMATS = [...EXAMPLES.map((example) => [example, example] as const), ["custom", "Your own…"] as const];
+
+/** The numbers go on the page in the language they were shown in. */
+const templateFor = (example: string) => translate(example).replace("10", "{total}").replace("1", "{n}");
 
 const MARGINS = [
   ["18", "Narrow"],
@@ -31,7 +29,7 @@ const MARGINS = [
 export default function PageNumbersPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [position, setPosition] = useState<Position>("bottom-center");
-  const [format, setFormat] = useState<(typeof FORMATS)[number][0]>("{n}");
+  const [format, setFormat] = useState<(typeof FORMATS)[number][0]>("1");
   const [custom, setCustom] = useState("{n}");
   const [startAt, setStartAt] = useState("1");
   const [skipFirst, setSkipFirst] = useState(false);
@@ -44,7 +42,7 @@ export default function PageNumbersPage() {
   const [pages, setPages] = useState("");
   const { doc, error, opening } = usePdfPreview(files[0]);
 
-  const template = format === "custom" ? custom : format;
+  const template = format === "custom" ? custom : templateFor(format);
   const fields = {
     position,
     template,

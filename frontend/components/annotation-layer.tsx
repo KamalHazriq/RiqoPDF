@@ -91,7 +91,9 @@ function TextView({ ann, scale, editing, onType, onDone }: {
   return (
     <div className="relative" style={style}>
       {/* Gives the box its height. The space at the end keeps an empty last line. */}
-      <div className={editing ? "invisible" : undefined}>{ann.text}&#8203;</div>
+      <div translate="no" className={editing ? "invisible" : undefined}>
+        {ann.text}&#8203;
+      </div>
       {editing && (
         <textarea
           autoFocus

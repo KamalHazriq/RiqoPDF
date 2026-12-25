@@ -13,6 +13,7 @@ export interface Result {
 export interface Failure {
   source: File;
   message: string;
+  serverCanHelp: boolean;
 }
 
 /** The server allows a number of runs per minute. Wait that out, once, rather than fail. */
@@ -53,7 +54,7 @@ export async function runEach(
           err = secondErr;
         }
       }
-      failures.push({ source: file, message: messageOf(err) });
+      failures.push({ source: file, message: messageOf(err), serverCanHelp: err instanceof ApiError && err.serverCanHelp });
     }
   }
   return { results, failures };

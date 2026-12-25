@@ -24,15 +24,28 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # The Python packages for the browser take a minute to prepare.
+      - uses: actions/cache@v4
+        with:
+          path: frontend/.cache/python
+          key: python-${{ hashFiles('frontend/scripts/*', 'frontend/package-lock.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: frontend/.cache/translation
+          key: translation-${{ hashFiles('frontend/scripts/translation-models.json') }}
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      # About 600 MB. GitHub Pages allows a site to be 1 GB.
+      - name: Get the translation models
+        working-directory: frontend
+        run: npm run translation-models
       - name: Build static export
         working-directory: frontend
         run: npm run build
         env:
           STATIC_EXPORT: "1"
-          NEXT_PUBLIC_BASE_PATH: /RiqoPDF
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
           # Set this repo variable (Settings > Secrets and variables > Actions
           # > Variables) once the backend is deployed — see DEPLOY.md. Empty
           # leaves only the tools that run in the browser.
