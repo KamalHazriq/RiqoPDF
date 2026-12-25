@@ -131,7 +131,7 @@ async function handle(request: EngineRequest) {
     starting ??= start();
     const engine = await starting;
     py = engine.py;
-    await load(py, engine.list.tools[tool]);
+    await load(py, engine.list.tools[tool] ?? []);
   } catch (error) {
     console.warn(error);
     starting = undefined;

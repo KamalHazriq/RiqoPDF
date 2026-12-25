@@ -9,6 +9,7 @@ import type { Annotation } from "./pdf-editor-types";
 import { boxOnPage, viewSize } from "./page-geometry";
 import { appendPages } from "./pdf-pages";
 import { parsePageGroups, parsePageIndices, parsePageSequence } from "./page-spec";
+import type { Method, SummaryLength } from "./summarize";
 import { SHARED_TOOLS } from "./tools-catalog";
 import { centredOn, drawUnderneath, imageStamp, textStamp, turnedSize, type FontFamily, type Stamp } from "./stamps";
 
@@ -424,6 +425,9 @@ const shared =
 
 export const clientEngines: Record<string, Engine> = {
   ...Object.fromEntries(SHARED_TOOLS.map((tool) => [tool, shared(tool)])),
+  "translate-pdf": async (fd) => (await import("./translate")).translatePdf(fd.get("file") as File, text(fd, "from"), text(fd, "to")),
+  "summarize-pdf": async (fd) =>
+    (await import("./summarize")).summarizePdf(fd.get("file") as File, text(fd, "method") as Method, text(fd, "length") as SummaryLength, text(fd, "language")),
   "ocr-pdf": ocrPdf,
   "pdf-to-jpg": pdfToJpg,
   "protect-pdf": addPassword,

@@ -5,6 +5,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY backend/app/engine ../backend/app/engine
 COPY frontend .
+# Translate needs about 600 MB of models. Build with --build-arg TRANSLATION=no to go without.
+ARG TRANSLATION=yes
+RUN if [ "$TRANSLATION" = yes ]; then npm run translation-models; fi
 RUN npm run build
 
 FROM node:22-slim

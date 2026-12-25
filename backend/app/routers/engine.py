@@ -44,5 +44,6 @@ def _add_route(name: str) -> None:
     router.post(f"/{name}", name=name)(endpoint)
 
 
-for tool_name in TOOLS:
-    _add_route(tool_name)
+for tool_name, tool in TOOLS.items():
+    if tool.has_route:
+        _add_route(tool_name)

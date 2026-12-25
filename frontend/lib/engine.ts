@@ -1,6 +1,7 @@
 import { ApiError } from "./api";
 import type { EngineReply, EngineRequest } from "./engine.worker";
 import { reportProgress } from "./progress";
+import { onStop } from "./stoppable";
 
 /** What the tools do is in backend/app/engine. This hands them the file and collects the result. */
 
@@ -27,11 +28,11 @@ function closeWorker() {
   worker = undefined;
 }
 
-/** Stop the job that's running, if any. */
-export function stopEngine() {
+onStop(() => {
+  if (!giveUp) return;
   closeWorker();
-  giveUp?.(deviceError("Stopped."));
-}
+  giveUp(deviceError("Stopped."));
+});
 
 function ask(job: Job, onLoaded?: () => void): Promise<EngineReply> {
   worker ??= new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
@@ -77,16 +78,25 @@ export function warmUp(tool: string) {
 const loadingNote = () => reportProgress("Getting the tool ready. The first time takes longer…");
 const loadedNote = () => reportProgress("");
 
-export async function runOnDevice(tool: string, file: File, options: Record<string, string>): Promise<Response> {
+/** Check the file, and read its scanned pages if this tool works with the text.
+ *  Without a language to read them in, those are refused with `cantRead`. */
+export async function prepare(tool: string, file: File, language: string | undefined, cantRead = ""): Promise<File> {
   loadingNote();
   const { scans } = (await ask({ step: "prepare", tool, file }, loadedNote)) as Answer<"prepared">;
-  let source = file;
-  if (scans.length) {
-    const { addTextLayer } = await import("./ocr");
-    source = new File([(await addTextLayer(file, scans, [options.language || "eng"], false)).bytes], file.name);
-  }
-  const done = (await ask({ step: "run", tool, file: source, options }, loadedNote)) as Answer<"done">;
+  if (!scans.length) return file;
+  if (!language) throw new ApiError(cantRead);
+  const { addTextLayer } = await import("./ocr");
+  return new File([(await addTextLayer(file, scans, [language], false)).bytes], file.name);
+}
+
+/** Run a tool on a file that `prepare` returned. */
+export async function runPrepared(tool: string, file: File, options: Record<string, string>): Promise<Response> {
+  const done = (await ask({ step: "run", tool, file, options }, loadedNote)) as Answer<"done">;
   return new Response(new Blob([done.bytes], { type: done.type }), {
     headers: { ...done.facts, "content-type": done.type, "content-disposition": `attachment; filename="${done.name}"` },
   });
+}
+
+export async function runOnDevice(tool: string, file: File, options: Record<string, string>): Promise<Response> {
+  return runPrepared(tool, await prepare(tool, file, options.language || "eng"), options);
 }

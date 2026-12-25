@@ -10,7 +10,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 /** Files whose name changes whenever their content does. */
-const isFixed = (path) => /^(_next\/static|vendor\/python\/[^/]+-[^/]+)/.test(path.slice(BASE.length));
+const isFixed = (path) => /^(_next\/static\/|vendor\/translat(ion\/|or-)|vendor\/python\/[^/]+-)/.test(path.slice(BASE.length));
 /** Python and its packages, about 50 MB: worth keeping, but not with "save data" on. */
 const isBig = (path) => path.startsWith(`${BASE}vendor/python/`);
 
@@ -81,7 +81,10 @@ self.addEventListener("fetch", (event) => {
 async function saveEverything() {
   const response = await fetch(`${BASE}offline.json`, { cache: "no-cache" });
   if (!response.ok) return;
-  const wanted = (await response.json()).map((path) => new URL(BASE + path, self.location).href);
+  const { save, keep } = await response.json();
+  const toUrl = (path) => new URL(BASE + path, self.location).href;
+  const wanted = save.map(toUrl);
+  const current = new Set([...save, ...keep].map(toUrl));
   const cache = await caches.open(CACHE);
   const saved = new Set((await cache.keys()).map((request) => request.url));
   // Pages keep their address when they change, so those are always fetched.
@@ -90,7 +93,7 @@ async function saveEverything() {
   const small = missing.filter((url) => !big.includes(url));
   for (let i = 0; i < small.length; i += 8) await Promise.all(small.slice(i, i + 8).map((url) => cache.add(url)));
   if (!self.navigator.connection?.saveData) for (const url of big) await cache.add(url);
-  for (const url of saved) if (isFixed(new URL(url).pathname) && !wanted.includes(url)) await cache.delete(url);
+  for (const url of saved) if (isFixed(new URL(url).pathname) && !current.has(url)) await cache.delete(url);
 }
 
 self.addEventListener("message", (event) => {

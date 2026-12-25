@@ -1,9 +1,10 @@
 // Puts the files that run in the browser but can't be bundled (text recognition
-// and its languages, PDF fonts, Python) under public/vendor, so they come from
+// and its languages, PDF fonts, the translator, Python) under public/vendor, so they come from
 // our own site and never from someone else's server. Runs before `dev` and `build`.
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
 
@@ -12,7 +13,11 @@ const modules = path.join(root, "node_modules");
 const vendor = path.join(root, "public", "vendor");
 const LANGUAGES = "@tesseract.js-data";
 
-await rm(vendor, { recursive: true, force: true });
+await mkdir(vendor, { recursive: true });
+for (const name of await readdir(vendor)) {
+  // The translation models have a script of their own.
+  if (name !== "translation") await rm(path.join(vendor, name), { recursive: true });
+}
 await mkdir(path.join(vendor, "tesseract", "languages"), { recursive: true });
 
 const copy = (from, to) => cp(path.join(modules, from), path.join(vendor, to), { recursive: true });
@@ -30,6 +35,23 @@ await Promise.all([
     copy(`${LANGUAGES}/${code}/4.0.0_best_int/${code}.traineddata.gz`, `tesseract/languages/${code}.traineddata.gz`),
   ),
 ]);
+
+// The translator. Its name changes with its contents too.
+const bergamot = path.join(root, "third-party", "bergamot");
+const [translator, translatorCode] = await Promise.all([
+  readFile(path.join(bergamot, "bergamot-translator.wasm.gz")).then((data) => gunzipSync(data)),
+  readFile(path.join(bergamot, "bergamot-translator.js"), "utf8"),
+]);
+const translatorHome = path.join(vendor, "translator-0.6.0");
+await mkdir(translatorHome, { recursive: true });
+await writeFile(path.join(translatorHome, "bergamot-translator.wasm"), translator);
+// It was written as a plain script, where `this` is the global object. In a module it's undefined.
+const globalObject = "var global_object = this;";
+if (!translatorCode.includes(globalObject)) throw new Error("bergamot-translator.js has changed. Check that it still works as a module.");
+await writeFile(
+  path.join(translatorHome, "bergamot-translator.mjs"),
+  `${translatorCode.replace(globalObject, "var global_object = self;")}\nexport default loadBergamot;\n`,
+);
 
 // Python, for the tools shared with the backend (backend/app/engine). Every
 // file name changes with its contents, so browsers can keep their copies.

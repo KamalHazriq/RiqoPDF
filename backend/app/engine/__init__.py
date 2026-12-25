@@ -27,6 +27,7 @@ class Tool:
     output: str  # File name of the result
     media_type: str
     action: str  # For "Could not <action>: ..."
+    has_route: bool = True  # Off for steps that only make sense in the browser
 
 
 TOOLS = {
@@ -40,7 +41,10 @@ TOOLS = {
     ),
     "pdf-to-html": Tool("html", "converted.html", "text/html", "convert PDF to HTML"),
     "pdf-to-markdown": Tool("markdown", "converted.md", "text/markdown", "convert PDF to Markdown"),
+    "read-text": Tool("read_text", "text.json", "application/json", "read this PDF", has_route=False),
+    "translate-pdf": Tool("translate", "translated.pdf", "application/pdf", "translate PDF", has_route=False),
 }
+NEED_TEXT = {"read-text", *(tool for tool in TOOLS if tool.startswith("pdf-to-"))}
 
 
 def prepare(tool: str, src: Path) -> list[int]:
@@ -50,7 +54,7 @@ def prepare(tool: str, src: Path) -> list[int]:
         check_pdf(src, "No readable pages could be recovered")
     else:
         check_pdf(src)
-    return unread_pages(src) if tool.startswith("pdf-to-") else []
+    return unread_pages(src) if tool in NEED_TEXT else []
 
 
 def run(tool: str, src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:

@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { downloadBlob, wakeServer, withServer } from "@/lib/api";
 import { runEach, zipResults, type Failure, type Result } from "@/lib/batch";
 import { reportProgress, useProgress } from "@/lib/progress";
-import { getTool, SHARED_TOOLS } from "@/lib/tools-catalog";
+import { stopAll } from "@/lib/stoppable";
+import { getTool, PYTHON_TOOLS, SHARED_TOOLS } from "@/lib/tools-catalog";
 
 type Stage = "idle" | "processing" | "done" | "error";
 
@@ -33,7 +34,7 @@ interface ProcessFlowProps {
   fallbackFilename: string;
   runLabel?: string;
   /** Extra info to render once the result is ready, e.g. compression stats. */
-  renderResultInfo?: (res: Response) => React.ReactNode;
+  renderResultInfo?: (res: Response, blob: Blob) => React.ReactNode;
 }
 
 export function ProcessFlow({
@@ -55,6 +56,7 @@ export function ProcessFlow({
   const progress = useProgress();
   const usesServer = !getTool(tool)?.local;
   const isShared = SHARED_TOOLS.includes(tool);
+  const usesPython = isShared || PYTHON_TOOLS.includes(tool);
   const hasFiles = files.length > 0;
 
   // The server takes a while to start, so ask it to before it's needed.
@@ -64,8 +66,8 @@ export function ProcessFlow({
 
   // The same goes for what a tool has to download, once it looks like it'll be used.
   useEffect(() => {
-    if (isShared && hasFiles) import("@/lib/engine").then(({ warmUp }) => warmUp(tool));
-  }, [isShared, hasFiles, tool]);
+    if (usesPython && hasFiles) import("@/lib/engine").then(({ warmUp }) => warmUp(tool));
+  }, [usesPython, hasFiles, tool]);
 
   // A finished or failed run belongs to the files and settings it ran with.
   // Once those change, go back to the start instead of offering the old download.
@@ -124,7 +126,7 @@ export function ProcessFlow({
               )}
             </div>
             {(usesServer || onServer) && <SlowStartNote key={done} />}
-            {isShared && !onServer && <StopButton />}
+            {usesPython && !onServer && <StopButton />}
           </motion.div>
         )}
 
@@ -169,7 +171,7 @@ export function ProcessFlow({
             <Button variant="outline" onClick={() => setStage("idle")}>
               Try again
             </Button>
-            {failures.some((failure) => failure.serverCanHelp) && (
+            {isShared && failures.some((failure) => failure.serverCanHelp) && (
               <>
                 <Button variant="outline" onClick={() => handleRun(true)}>
                   Use our server instead
@@ -199,7 +201,7 @@ function useLingering(ms: number): boolean {
 
 function StopButton() {
   return useLingering(LONG_JOB_MS) ? (
-    <Button variant="outline" onClick={() => import("@/lib/engine").then(({ stopEngine }) => stopEngine())}>
+    <Button variant="outline" onClick={() => stopAll()}>
       Stop
     </Button>
   ) : null;
@@ -217,14 +219,14 @@ function SingleResult({ tool, originals, result, renderResultInfo }: {
   tool: string;
   originals: File[];
   result: Result;
-  renderResultInfo?: (res: Response) => React.ReactNode;
+  renderResultInfo?: (res: Response, blob: Blob) => React.ReactNode;
 }) {
   return (
     <>
       <p role="status" className="text-sm font-medium">
         Your file is ready
       </p>
-      {renderResultInfo?.(result.response)}
+      {renderResultInfo?.(result.response, result.blob)}
       <Button className="max-w-full" onClick={() => downloadBlob(result.blob, result.filename)}>
         <Download size={16} className="shrink-0" />
         <span className="truncate">Download {result.filename}</span>
@@ -238,7 +240,7 @@ function BatchResults({ tool, results, failures, renderResultInfo }: {
   tool: string;
   results: Result[];
   failures: Failure[];
-  renderResultInfo?: (res: Response) => React.ReactNode;
+  renderResultInfo?: (res: Response, blob: Blob) => React.ReactNode;
 }) {
   const [zipping, setZipping] = useState(false);
   const total = results.length + failures.length;
@@ -272,7 +274,7 @@ function BatchResults({ tool, results, failures, renderResultInfo }: {
             >
               <Download size={14} /> Download
             </button>
-            {renderResultInfo && <div className="w-full">{renderResultInfo(result.response)}</div>}
+            {renderResultInfo && <div className="w-full">{renderResultInfo(result.response, result.blob)}</div>}
           </li>
         ))}
       </ul>

@@ -7,6 +7,10 @@
     "repair-pdf": [],
     "pdf-to-html": [],
     "pdf-to-markdown": [],
+    "read-text": [],
+    "translate-pdf": [
+      "fonttools"
+    ],
     "redact-pdf": [
       "pypdf",
       "typing-extensions"

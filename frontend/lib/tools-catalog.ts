@@ -73,8 +73,8 @@ export const CATEGORIES: ToolCategory[] = [
     tools: [
       { slug: "scan-to-pdf", local: true, name: "Scan to PDF", description: "Photograph paper and get a flat, clean PDF.", icon: "ScanLine", status: "available" },
       { slug: "ocr-pdf", local: true, name: "OCR PDF", description: "Turn scanned PDFs into searchable text.", icon: "ScanText", status: "available" },
-      { slug: "ai-summarizer", name: "AI PDF Summarizer", description: "Generate a summary and key points.", icon: "Sparkles", status: "coming-soon" },
-      { slug: "translate-pdf", name: "Translate PDF", description: "Translate PDF text while keeping formatting.", icon: "Languages", status: "coming-soon" },
+      { slug: "summarize-pdf", local: true, name: "Summarize PDF", description: "Get the main points of a long document.", icon: "Sparkles", status: "available" },
+      { slug: "translate-pdf", local: true, name: "Translate PDF", description: "The same pages in another language.", icon: "Languages", status: "available" },
     ],
   },
 ];
@@ -87,3 +87,5 @@ export function getTool(slug: string): Tool | undefined {
 
 /** On the device, with the same code the server has. The server is there for devices that can't. */
 export const SHARED_TOOLS = ["compress-pdf", "repair-pdf", "redact-pdf", "pdf-to-word", "pdf-to-excel", "pdf-to-powerpoint", "pdf-to-html", "pdf-to-markdown"];
+/** These use parts of the same code, but the server doesn't have the rest. */
+export const PYTHON_TOOLS = ["summarize-pdf", "translate-pdf"];

@@ -22,7 +22,7 @@ interface ConvertToolProps {
   fields?: Record<string, string>;
   children?: ReactNode;
   ready?: boolean;
-  renderResultInfo?: (res: Response) => ReactNode;
+  renderResultInfo?: (res: Response, blob: Blob) => ReactNode;
 }
 
 /** A page for tools that turn each file into another one, any number at a time. */
@@ -72,11 +72,11 @@ export function ConvertTool({
           canRun={files.length > 0 && ready}
           fallbackFilename={fallbackFilename}
           runLabel={runLabel}
-          renderResultInfo={(res) => {
+          renderResultInfo={(res, blob) => {
             const scanned = Number(res.headers.get("x-scanned-pages"));
             return (
               <>
-                {renderResultInfo?.(res)}
+                {renderResultInfo?.(res, blob)}
                 {scanned > 0 && (
                   <p className="text-center text-sm text-neutral-500 dark:text-neutral-400">
                     Read {scanned} scanned {scanned === 1 ? "page" : "pages"}. Check names and numbers: reading a scan is never perfect.

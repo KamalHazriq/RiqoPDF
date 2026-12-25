@@ -27,12 +27,14 @@ jobs:
       # The Python packages for the browser take a minute to prepare.
       - uses: actions/cache@v4
         with:
-          path: frontend/.cache
+          path: frontend/.cache/python
           key: python-${{ hashFiles('frontend/scripts/*', 'frontend/package-lock.json') }}
       - run: npm ci
       - run: npx eslint .
       - run: npx tsc --noEmit
       - run: npx playwright install --with-deps chromium
+      # One language is enough to test Translate with.
+      - run: npm run translation-models en-ms
       - run: npx playwright test
       # Same env as the Pages deploy, so a build that would break production
       # (basePath, static export) fails here first.
