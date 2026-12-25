@@ -176,7 +176,18 @@ Frontend on http://localhost:3000, backend on http://localhost:8000.
 Every tool in the spec is built. See "Development Roadmap" in `ARCHITECTURE.md`,
 and technical debt in `SESSION_NOTES.md`.
 
+## License
+
+Copyright (C) 2026 Kamal Hazriq. RiqoPDF is free software under version 3 of the
+[GNU Affero General Public License](LICENSE), and comes without any warranty.
+Anyone can use, change, and share it. If you put a changed version online, the
+people who use it have to be able to get its source code too. The link at the
+bottom of every page is there for that, so point it at your own copy
+(`frontend/components/site-footer.tsx`).
+
 ## Other people's work in here
+
+These keep their own licenses, which all fit with the AGPL.
 
 PDF processing uses [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL-3.0), in
 the browser and on the server, and the server also uses Ghostscript (AGPL-3.0).

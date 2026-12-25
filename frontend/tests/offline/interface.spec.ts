@@ -44,6 +44,7 @@ for (let group = 0; group < GROUPS; group++) {
     for (const path of pages) {
       const same = malay.get(path)!.filter((text) => /[a-z]{3}/i.test(text) && text !== "RiqoPDF" && TEXTS[text] !== text && english.get(path)!.includes(text));
       expect(same, path).toEqual([]);
+      expect(malay.get(path), path).toContain(TEXTS["Source code (AGPL license)"]); // The license asks for it.
     }
   });
 }

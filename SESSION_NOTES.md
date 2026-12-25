@@ -51,10 +51,10 @@ missing. Storing anything was ruled out again, which rules out signature request
 - Changing the language starts the page again, so choose it before adding files.
 - Sharing and "Open with" depend on the browser: Chrome and Edge have them.
 
-### Licenses to settle
-- PyMuPDF and Ghostscript are AGPL-3.0, and visitors now download PyMuPDF. The
-  source is public, which is what that license asks for, but this repository has no
-  LICENSE file. Choosing one is up to the owner.
+### License
+- The owner chose the AGPL (used here as "version 3 only"), the license PyMuPDF and Ghostscript
+  already have. Every page links to the source code (`site-footer.tsx`). A new
+  dependency has to have a license that fits with it.
 
 ---
 
