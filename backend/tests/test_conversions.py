@@ -10,13 +10,13 @@ import pikepdf
 import pytest
 from docx import Document
 from docx.shared import RGBColor
-from fastapi import HTTPException
 from PIL import Image
 from pptx import Presentation
 
+from app.engine import ToolError
+from app.engine.pages import parse_page_sequence
+from app.engine.typed_cells import typed_cell
 from app.languages import LANGUAGES
-from app.typed_cells import typed_cell
-from app.utils import parse_page_sequence
 
 
 def run(client, tool, pdf, name="in.pdf", **data):
@@ -126,7 +126,7 @@ def test_word_still_gets_all_the_text_when_layout_fails(client, monkeypatch):
     def broken(self, out, **kwargs):
         Document().save(out)  # What pdf2docx does when it skips every page.
 
-    monkeypatch.setattr("app.routers.pdf_to_word.Converter.convert", broken)
+    monkeypatch.setattr("app.engine.word.Converter.convert", broken)
     document = Document(io.BytesIO(run(client, "pdf-to-word", build_report().tobytes()).content))
     assert [p.text for p in document.paragraphs if p.style.name.startswith("Heading")] == ["Quarterly report", "Summary"]
     assert [p.text for p in document.paragraphs if p.style.name == "List Bullet"] == ["First point", "Second point"]
@@ -367,7 +367,7 @@ def test_open_ended_page_ranges():
     assert parse_page_sequence("5-", 7) == [4, 5, 6]
     assert parse_page_sequence("3-1,2", 7) == [2, 1, 0, 1]
     for bad in ("8-", "-3", "a-"):
-        with pytest.raises(HTTPException):
+        with pytest.raises(ToolError):
             parse_page_sequence(bad, 7)
 
 

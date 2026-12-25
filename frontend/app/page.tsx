@@ -13,7 +13,7 @@ export default function Home() {
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
               <ShieldCheck size={16} className="shrink-0" />
-              Files auto-deleted after processing
+              Most tools never upload your files
             </div>
             <ThemeToggle />
           </div>
@@ -28,7 +28,7 @@ export default function Home() {
           One place for every PDF task — convert, edit, compress, organize, and secure your
           documents. Tools marked{" "}
           <span className="font-medium text-local-deep dark:text-local">In your browser</span>{" "}
-          process files entirely on your device; the rest use a server that deletes everything
+          process files entirely on your device; the few others use a server that deletes everything
           after processing.
         </p>
         <InstallButton />

@@ -1,0 +1,93 @@
+{
+  "always": [
+    "pymupdf"
+  ],
+  "tools": {
+    "compress-pdf": [],
+    "repair-pdf": [],
+    "pdf-to-html": [],
+    "pdf-to-markdown": [],
+    "redact-pdf": [
+      "pypdf",
+      "typing-extensions"
+    ],
+    "pdf-to-excel": [
+      "et-xmlfile",
+      "openpyxl"
+    ],
+    "pdf-to-powerpoint": [
+      "lxml",
+      "pillow",
+      "typing-extensions",
+      "xlsxwriter",
+      "python-pptx"
+    ],
+    "pdf-to-word": [
+      "lxml",
+      "typing-extensions",
+      "python-docx",
+      "numpy",
+      "opencv-python",
+      "fonttools",
+      "pdf2docx"
+    ]
+  },
+  "files": {
+    "et-xmlfile": {
+      "url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+      "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa"
+    },
+    "fonttools": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/fonttools-4.56.0-py3-none-any.whl",
+      "sha256": "30d4590e0bac3ef0445a4e0fa25600e8b4fff54bb028b02666013c26fde42965"
+    },
+    "lxml": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/lxml-6.0.2-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "726fd93726e98fb9472d6ded592bc1a564e7e1bf1895bd51fb86cd0b03aac43f"
+    },
+    "numpy": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c"
+    },
+    "opencv-python": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "eb9feb15145b633f2bdc7e9a4758d73dab5be2904d34433391c86e8734c033d9"
+    },
+    "openpyxl": {
+      "url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+      "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+    },
+    "pdf2docx": {
+      "url": "https://files.pythonhosted.org/packages/71/4d/4041fddff079a2cd0c87612afe74a16d2cf032b2aa73ecddbc6bca2a04fe/pdf2docx-0.5.13-py3-none-any.whl",
+      "sha256": "a293e9e78d89b12a4a43fcefba1346de220681c3daf20b8a7d3e1fce77f0fe97"
+    },
+    "pillow": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pillow-11.3.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "57d88e2ac283c21830b4ee920cb73fbbf5c46df62d967089fce5fec46548bd7b"
+    },
+    "pymupdf": {
+      "url": "https://files.pythonhosted.org/packages/58/8c/d897dcd32a25b58186c968b15ce4324ca029e9d96460de12325314e390be/pymupdf-1.28.2-cp313-abi3-pyemscripten_2025_0_wasm32.whl",
+      "sha256": "2e1b574c0fd2cb238021033fd3c0f9c4388816638df064e4bfb56d9d81736dc8"
+    },
+    "pypdf": {
+      "url": "https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl",
+      "sha256": "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7"
+    },
+    "python-docx": {
+      "url": "https://files.pythonhosted.org/packages/3e/3d/330d9efbdb816d3f60bf2ad92f05e1708e4a1b9abe80461ac3444c83f749/python_docx-1.1.2-py3-none-any.whl",
+      "sha256": "08c20d6058916fb19853fcf080f7f42b6270d89eac9fa5f8c15f691c0017fabe"
+    },
+    "python-pptx": {
+      "url": "https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl",
+      "sha256": "160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba"
+    },
+    "typing-extensions": {
+      "url": "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/typing_extensions-4.15.0-py3-none-any.whl",
+      "sha256": "42190f892f6219350c50e107954f57cb6196acac818fece4a7d21689c94f71de"
+    },
+    "xlsxwriter": {
+      "url": "https://files.pythonhosted.org/packages/ec/ae/fff452ce6310e87e8b94ea9b941123320b0b1567367466afab7c9ef8d60c/xlsxwriter-3.3.7-py3-none-any.whl",
+      "sha256": "84de3a3305e003b4d5a8dfaa48af9b62dc0f3c8a216bda967d032e9e6ec738ae"
+    }
+  }
+}

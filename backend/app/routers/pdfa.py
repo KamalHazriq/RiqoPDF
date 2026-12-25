@@ -1,4 +1,4 @@
-import fitz  # PyMuPDF
+import pymupdf as fitz
 import ocrmypdf
 import pikepdf
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile

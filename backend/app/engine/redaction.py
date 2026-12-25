@@ -6,11 +6,16 @@ metadata, all of which survive a page-level redaction and are easy to read.
 """
 
 import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-import fitz  # PyMuPDF
-import pikepdf
+import pymupdf as fitz
+from pymupdf import mupdf
+from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, DictionaryObject, TextStringObject
+
+from .pages import as_pdf
 
 REPLACEMENT = "[redacted]"
 TEXT_ALTERNATIVES = ("/ActualText", "/Alt", "/E")
@@ -90,118 +95,148 @@ def _redact_pages(doc: fitz.Document, terms: list[str], pattern: re.Pattern[str]
     return count
 
 
-def _scrub_strings(container, pattern: re.Pattern[str]) -> int:
-    """Replace matches in a dictionary/array and its direct children. Indirect
-    children are visited on their own by the caller."""
-    if isinstance(container, pikepdf.Array):
-        items = list(enumerate(container))
-    else:
-        items = list(container.items())
+def _children(container: mupdf.PdfObj) -> Iterator[tuple[mupdf.PdfObj, Callable[[mupdf.PdfObj], None]]]:
+    """Each value of a dictionary or array, and a way to replace it."""
+    if mupdf.pdf_is_array(container):
+        for i in range(mupdf.pdf_array_len(container)):
+            yield mupdf.pdf_array_get(container, i), partial(mupdf.pdf_array_put, container, i)
+    elif mupdf.pdf_is_dict(container):
+        for i in range(mupdf.pdf_dict_len(container)):
+            key = mupdf.pdf_dict_get_key(container, i)
+            yield mupdf.pdf_dict_get_val(container, i), partial(mupdf.pdf_dict_put, container, key)
 
+
+def _scrub_strings(container: mupdf.PdfObj, pattern: re.Pattern[str]) -> int:
+    """Replace matches in a dictionary or array and what's directly inside it.
+    Objects it only refers to are visited on their own by the caller."""
     count = 0
-    for key, value in items:
-        if isinstance(value, pikepdf.String):
-            cleaned, hits = pattern.subn(REPLACEMENT, str(value))
+    for value, replace in list(_children(container)):
+        if mupdf.pdf_is_indirect(value):
+            continue
+        if mupdf.pdf_is_string(value):
+            cleaned, hits = pattern.subn(REPLACEMENT, mupdf.pdf_to_text_string(value))
             if hits:
-                container[key] = pikepdf.String(cleaned)
+                replace(mupdf.pdf_new_text_string(cleaned))
                 count += hits
-        elif isinstance(value, (pikepdf.Dictionary, pikepdf.Array)) and not value.is_indirect:
+        else:
             count += _scrub_strings(value, pattern)
     return count
 
 
-def _scrub_document(pdf: pikepdf.Pdf, pattern: re.Pattern[str], targets: set[int]) -> int:
+def _objects(doc: fitz.Document) -> Iterator[tuple[int, mupdf.PdfObj]]:
+    pdf = as_pdf(doc)
+    for xref in range(1, doc.xref_length()):
+        yield xref, mupdf.pdf_load_object(pdf, xref)
+
+
+def _get(container: mupdf.PdfObj, *keys: str) -> mupdf.PdfObj:
+    for key in keys:
+        container = mupdf.pdf_dict_gets(container, key)
+    return container
+
+
+def _scrub_document(doc: fitz.Document, pattern: re.Pattern[str], targets: set[int]) -> int:
     """Clean every text string outside the page content, plus XMP metadata.
     Comments on pages the user didn't select are left as they are."""
     skip = set()
-    for index, page in enumerate(pdf.pages):
-        if index not in targets:
-            skip.add(page.objgen)
-            skip.update(annot.objgen for annot in page.get("/Annots", []) if annot.is_indirect)
+    for page in doc:
+        if page.number not in targets:
+            skip.add(page.xref)
+            skip.update(xref for xref, *_ in page.annot_xrefs())
 
     # A second copy of every form value, which nothing else here can clean.
-    if "/AcroForm" in pdf.Root and "/XFA" in pdf.Root.AcroForm:
-        del pdf.Root.AcroForm.XFA
+    form = _get(mupdf.pdf_trailer(as_pdf(doc)), "Root", "AcroForm")
+    if mupdf.pdf_is_dict(form):
+        mupdf.pdf_dict_dels(form, "XFA")
 
     count = 0
-    for obj in pdf.objects:
-        if obj.objgen in skip:
+    for xref, obj in _objects(doc):
+        if xref in skip:
             continue
-        if isinstance(obj, pikepdf.Stream):
-            if obj.get("/Type") == "/Metadata" and pattern.search(obj.read_bytes().decode("utf-8", "ignore")):
-                obj.write(b"")
+        if mupdf.pdf_to_name(_get(obj, "Type")) == "Metadata" and doc.xref_is_stream(xref):
+            if pattern.search(doc.xref_stream(xref).decode("utf-8", "ignore")):
+                doc.update_stream(xref, b" ")
                 count += 1
-            count += _scrub_strings(obj.stream_dict, pattern)
-        elif isinstance(obj, (pikepdf.Dictionary, pikepdf.Array)):
-            count += _scrub_strings(obj, pattern)
+        count += _scrub_strings(obj, pattern)
     return count
 
 
-def _scrub_marked_content(stream: pikepdf.Stream, pattern: re.Pattern[str] | None) -> int:
+def _scrub_marked_content(doc: fitz.Document, xref: int, pattern: re.Pattern[str] | None) -> int:
     """Clean the text alternatives written among the drawing instructions, for
     screen readers and copy-paste. Without a pattern, drop them all."""
-    raw = stream.read_bytes()
+    raw = doc.xref_stream(xref)
     if b"BDC" not in raw and b"DP" not in raw:
         return 0
-    count = 0
-    instructions = []
-    for operands, operator in pikepdf.parse_content_stream(stream):
-        if str(operator) in ("BDC", "DP") and len(operands) == 2 and isinstance(operands[1], pikepdf.Dictionary):
-            operands = list(operands)
-            if pattern:
-                count += _scrub_strings(operands[1], pattern)
-            else:
-                _drop_alternatives(operands[1])
-        instructions.append((operands, operator))
-    stream.write(pikepdf.unparse_content_stream(instructions))
+    content = ContentStream(None, None)
+    content.set_data(raw)
+    count, changed = 0, False
+    for operands, operator in content.operations:
+        if operator not in (b"BDC", b"DP") or len(operands) != 2 or not isinstance(operands[1], DictionaryObject):
+            continue
+        if pattern:
+            hits = _scrub_properties(operands[1], pattern)
+            count += hits
+            changed = changed or bool(hits)
+        else:
+            changed = any([operands[1].pop(key, None) is not None for key in TEXT_ALTERNATIVES]) or changed
+    if changed:
+        content.operations = content.operations  # Writes the instructions out again.
+        doc.update_stream(xref, content.get_data())
     return count
 
 
-def _drop_alternatives(properties: pikepdf.Dictionary) -> None:
-    for key in TEXT_ALTERNATIVES:
-        if key in properties:
-            del properties[key]
+def _scrub_properties(container: DictionaryObject | ArrayObject, pattern: re.Pattern[str]) -> int:
+    count = 0
+    pairs = enumerate(container) if isinstance(container, ArrayObject) else container.items()
+    for key, value in list(pairs):
+        if isinstance(value, (DictionaryObject, ArrayObject)):
+            count += _scrub_properties(value, pattern)
+        elif isinstance(value, (TextStringObject, ByteStringObject)):
+            text = value if isinstance(value, str) else value.decode("latin-1")
+            cleaned, hits = pattern.subn(REPLACEMENT, text)
+            if hits:
+                container[key] = TextStringObject(cleaned)
+                count += hits
+    return count
 
 
-def _page_streams(pdf: pikepdf.Pdf, pages: set[int]) -> list[pikepdf.Stream]:
+def _page_streams(doc: fitz.Document, pages: set[int]) -> list[int]:
     """The drawing instructions of these pages and of anything they embed."""
     streams = []
     for index in pages:
-        page = pdf.pages[index]
-        page.contents_coalesce()
-        if isinstance(page.get("/Contents"), pikepdf.Stream):
-            streams.append(page.Contents)
-        waiting, seen = [page.get("/Resources")], set()
-        while waiting:
-            resources = waiting.pop()
-            for _, form in (resources or {}).get("/XObject", {}).items():
-                if form.get("/Subtype") == "/Form" and form.objgen not in seen:
-                    seen.add(form.objgen)
-                    streams.append(form)
-                    waiting.append(form.get("/Resources"))
-    return streams
+        page = doc[index]
+        # One stream per page, because an instruction can start in one and end in the next.
+        whole = page.read_contents()
+        if contents := page.get_contents():
+            doc.update_stream(contents[0], whole)
+            doc.xref_set_key(page.xref, "Contents", f"{contents[0]} 0 R")
+            streams.append(contents[0])
+        streams.extend(xref for xref, *_ in page.get_xobjects())
+    return list(dict.fromkeys(streams))
 
 
-def _drop_area_alternatives(pdf: pikepdf.Pdf, areas: list[Area]) -> None:
+def _drop_area_alternatives(doc: fitz.Document, areas: list[Area]) -> None:
     """A marked area doesn't say which words it covers, so remove every text
     alternative on its page rather than guess which ones repeat them."""
     pages = {area.page for area in areas}
-    for stream in _page_streams(pdf, pages):
-        _scrub_marked_content(stream, None)
-    marked = {pdf.pages[index].objgen for index in pages}
-    for obj in pdf.objects:
-        if isinstance(obj, pikepdf.Dictionary) and "/S" in obj and "/P" in obj:
-            page = obj.get("/Pg")
-            if page is None or page.objgen in marked:
-                _drop_alternatives(obj)
+    for xref in _page_streams(doc, pages):
+        _scrub_marked_content(doc, xref, None)
+    marked = {doc[index].xref for index in pages}
+    for _, obj in _objects(doc):
+        # Only parts of the document's structure have both of these.
+        if mupdf.pdf_is_name(_get(obj, "S")) and mupdf.pdf_is_dict(_get(obj, "P")):
+            page = _get(obj, "Pg")
+            if not mupdf.pdf_is_dict(page) or mupdf.pdf_to_num(page) in marked:
+                for key in TEXT_ALTERNATIVES:
+                    mupdf.pdf_dict_dels(obj, key[1:])
 
 
-def _drop_page_copies(pdf: pikepdf.Pdf, pages: set[int]) -> None:
+def _drop_page_copies(doc: fitz.Document, pages: set[int]) -> None:
     """Miniature pictures and editing data that still show the page as it was."""
     for index in pages:
-        for key in ("/Thumb", "/PieceInfo"):
-            if key in pdf.pages[index]:
-                del pdf.pages[index][key]
+        for key in ("Thumb", "PieceInfo"):
+            if doc.xref_get_key(doc[index].xref, key)[0] != "null":
+                doc.xref_set_key(doc[index].xref, key, "null")
 
 
 def _verify(
@@ -238,14 +273,15 @@ def redact(src: Path, out: Path, terms: list[str], targets: set[int], areas: lis
         # the original text recoverable inside the file.
         doc.save(stage, garbage=4, deflate=True)
 
-    with pikepdf.open(stage) as pdf:
+    with fitz.open(stage) as doc:
         if pattern:
-            count += _scrub_document(pdf, pattern, targets)
-            count += sum(_scrub_marked_content(stream, pattern) for stream in _page_streams(pdf, targets))
+            count += _scrub_document(doc, pattern, targets)
+            count += sum(_scrub_marked_content(doc, xref, pattern) for xref in _page_streams(doc, targets))
         if areas:
-            _drop_area_alternatives(pdf, areas)
-        _drop_page_copies(pdf, {area.page for area in areas} | (targets if pattern else set()))
-        pdf.save(out)
+            _drop_area_alternatives(doc, areas)
+        _drop_page_copies(doc, {area.page for area in areas} | (targets if pattern else set()))
+        # Drops the thumbnails and the like, now that nothing points to them.
+        doc.save(out, garbage=4, deflate=True)
     stage.unlink()
 
     if count:

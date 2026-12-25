@@ -3,22 +3,15 @@ import logging
 import re
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 from docx import Document
 from docx.oxml.ns import qn
 from docx.shared import Pt
-from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
 from pdf2docx import Converter
-from starlette.background import BackgroundTask
 
-from ..fonts import office_font
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import SYMBOL_BULLETS, Picture, Table, document_pages
-from ..text_layer import read_scans
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .fonts import office_font
+from .scans import read_page_count
+from .structure import SYMBOL_BULLETS, Picture, Table, document_pages
 
 logging.getLogger("pdf2docx").setLevel(logging.ERROR)
 
@@ -94,32 +87,10 @@ def _convert_structure(src: Path, out: Path, scanned: bool = False) -> None:
     document.save(str(out))
 
 
-def write_word(src: Path, out: Path) -> None:
-    if not _convert_layout(src, out):
-        _convert_structure(src, out)
-
-
-@router.post("/pdf-to-word")
-def pdf_to_word(file: UploadFile = File(...), language: str = Form("eng")):
-    require_pdf(file.filename)
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    save_pdf(file, src)
-    out_path = job_dir / "converted.docx"
-
-    with cleaned_up_on_failure(job_dir, "convert PDF to Word"):
-        readable, scanned = read_scans(src, language)
-        if scanned:
-            # The recognised text is invisible, on top of the scan. Rebuilding
-            # the layout would give pictures of pages, not editable text.
-            _convert_structure(readable, out_path, scanned=True)
-        else:
-            write_word(src, out_path)
-
-    return FileResponse(
-        out_path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename="converted.docx",
-        headers={"X-Scanned-Pages": str(scanned)},
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    scanned = read_page_count(src)
+    # The text of a scan is invisible, on top of the picture. Rebuilding the
+    # layout would give pictures of pages, not editable text.
+    if scanned or not _convert_layout(src, out):
+        _convert_structure(src, out, scanned=bool(scanned))
+    return {"X-Scanned-Pages": str(scanned)}

@@ -30,24 +30,24 @@ export const CATEGORIES: ToolCategory[] = [
   {
     name: "Optimize PDF",
     tools: [
-      { slug: "compress-pdf", name: "Compress PDF", description: "Make files smaller, or hit an exact size limit.", icon: "Minimize2", status: "available" },
-      { slug: "repair-pdf", name: "Repair PDF", description: "Fix corrupted PDFs and recover readable pages.", icon: "Wrench", status: "available" },
+      { slug: "compress-pdf", local: true, name: "Compress PDF", description: "Make files smaller, or hit an exact size limit.", icon: "Minimize2", status: "available" },
+      { slug: "repair-pdf", local: true, name: "Repair PDF", description: "Fix corrupted PDFs and recover readable pages.", icon: "Wrench", status: "available" },
       { slug: "pdf-to-pdfa", name: "PDF to PDF/A", description: "Make an archive copy that lasts for decades.", icon: "Archive", status: "available" },
     ],
   },
   {
     name: "Convert PDF",
     tools: [
-      { slug: "pdf-to-word", name: "PDF to Word", description: "Editable documents, with tables and pictures kept.", icon: "FileText", status: "available" },
-      { slug: "pdf-to-excel", name: "PDF to Excel", description: "Tables become real cells and numbers.", icon: "Sheet", status: "available" },
-      { slug: "pdf-to-powerpoint", name: "PDF to PowerPoint", description: "Slides with editable text.", icon: "Presentation", status: "available" },
+      { slug: "pdf-to-word", local: true, name: "PDF to Word", description: "Editable documents, with tables and pictures kept.", icon: "FileText", status: "available" },
+      { slug: "pdf-to-excel", local: true, name: "PDF to Excel", description: "Tables become real cells and numbers.", icon: "Sheet", status: "available" },
+      { slug: "pdf-to-powerpoint", local: true, name: "PDF to PowerPoint", description: "Slides with editable text.", icon: "Presentation", status: "available" },
       { slug: "word-to-pdf", name: "Word to PDF", description: "Convert Word, OpenDocument, RTF, or text files.", icon: "FileText", status: "available" },
       { slug: "excel-to-pdf", name: "Excel to PDF", description: "Convert Excel, OpenDocument, or CSV files.", icon: "Sheet", status: "available" },
       { slug: "powerpoint-to-pdf", name: "PowerPoint to PDF", description: "Convert PowerPoint or OpenDocument slides.", icon: "Presentation", status: "available" },
       { slug: "pdf-to-jpg", local: true, name: "PDF to JPG", description: "Save pages as JPG or PNG, or pull out the pictures.", icon: "Image", status: "available" },
       { slug: "jpg-to-pdf", local: true, name: "JPG to PDF", description: "Turn photos and pictures into a PDF.", icon: "ImagePlus", status: "available" },
-      { slug: "pdf-to-html", name: "PDF to HTML", description: "Get one self-contained web page.", icon: "Code2", status: "available" },
-      { slug: "pdf-to-markdown", name: "PDF to Markdown", description: "Clean Markdown with headings, lists, and tables.", icon: "FileCode", status: "available" },
+      { slug: "pdf-to-html", local: true, name: "PDF to HTML", description: "Get one self-contained web page.", icon: "Code2", status: "available" },
+      { slug: "pdf-to-markdown", local: true, name: "PDF to Markdown", description: "Clean Markdown with headings, lists, and tables.", icon: "FileCode", status: "available" },
     ],
   },
   {
@@ -55,7 +55,7 @@ export const CATEGORIES: ToolCategory[] = [
     tools: [
       { slug: "edit-pdf", local: true, name: "Edit PDF", description: "Add text, drawings, shapes, highlights, and pictures.", icon: "Pencil", status: "available" },
       { slug: "watermark", local: true, name: "Watermark", description: "Stamp text or a logo, with a live preview.", icon: "Stamp", status: "available" },
-      { slug: "redact-pdf", name: "Redact PDF", description: "Permanently remove text, pictures, or areas.", icon: "EyeOff", status: "available" },
+      { slug: "redact-pdf", local: true, name: "Redact PDF", description: "Permanently remove text, pictures, or areas.", icon: "EyeOff", status: "available" },
       { slug: "pdf-forms", local: true, name: "PDF Forms", description: "Fill in forms, or make a PDF fillable.", icon: "ClipboardList", status: "available" },
       { slug: "sign-pdf", local: true, name: "Sign PDF", description: "Draw, type, or upload a signature and place it.", icon: "PenTool", status: "available" },
     ],
@@ -84,3 +84,6 @@ export const ALL_TOOLS: Tool[] = CATEGORIES.flatMap((c) => c.tools);
 export function getTool(slug: string): Tool | undefined {
   return ALL_TOOLS.find((t) => t.slug === slug);
 }
+
+/** On the device, with the same code the server has. The server is there for devices that can't. */
+export const SHARED_TOOLS = ["compress-pdf", "repair-pdf", "redact-pdf", "pdf-to-word", "pdf-to-excel", "pdf-to-powerpoint", "pdf-to-html", "pdf-to-markdown"];

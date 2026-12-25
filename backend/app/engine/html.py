@@ -2,16 +2,9 @@ import base64
 from html import escape
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import Element, Picture, Run, Table, document_pages
-from ..text_layer import read_scans
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .scans import read_page_count
+from .structure import Element, Picture, Run, Table, document_pages
 
 PAGE = """<!DOCTYPE html>
 <html>
@@ -92,23 +85,7 @@ def write_html(src: Path, out: Path, title: str, scanned: bool = False) -> None:
     out.write_text(PAGE.format(title=escape(title), body=body), encoding="utf-8")
 
 
-@router.post("/pdf-to-html")
-def pdf_to_html(file: UploadFile = File(...), language: str = Form("eng")):
-    """One self-contained page: headings, lists, tables and pictures."""
-    require_pdf(file.filename)
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    save_pdf(file, src)
-    out_path = job_dir / "converted.html"
-
-    with cleaned_up_on_failure(job_dir, "convert PDF to HTML"):
-        src, scanned = read_scans(src, language)
-        write_html(src, out_path, Path(file.filename).stem, bool(scanned))
-
-    return FileResponse(
-        out_path,
-        media_type="text/html",
-        filename="converted.html",
-        headers={"X-Scanned-Pages": str(scanned)},
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    scanned = read_page_count(src)
+    write_html(src, out, options.get("title", ""), bool(scanned))
+    return {"X-Scanned-Pages": str(scanned)}

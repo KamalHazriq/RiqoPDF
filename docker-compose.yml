@@ -5,7 +5,9 @@ services:
       - "8000:8000"
 
   frontend:
-    build: ./frontend
+    build:
+      context: . # The frontend also needs backend/app/engine.
+      dockerfile: frontend/Dockerfile
     environment:
       - NEXT_PUBLIC_API_BASE=http://localhost:8000
     ports:

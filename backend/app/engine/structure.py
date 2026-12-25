@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 
 fitz.no_recommend_layout()  # It prints an advert for another package otherwise.
 

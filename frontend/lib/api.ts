@@ -8,6 +8,8 @@ const MAX_UPLOAD_MB = 100;
 export class ApiError extends Error {
   /** Set when the server asked us to slow down. */
   retryAfterSeconds?: number;
+  /** The device was the problem, not the file. */
+  serverCanHelp = false;
 }
 
 /** The free server sleeps after 15 quiet minutes. */
@@ -23,12 +25,24 @@ export function wakeServer() {
   });
 }
 
+let serverAllowed = false;
+
+/** Run something with the server doing a job this device couldn't. Only ever after the user said so. */
+export async function withServer<T>(work: () => Promise<T>): Promise<T> {
+  serverAllowed = true;
+  try {
+    return await work();
+  } finally {
+    serverAllowed = false;
+  }
+}
+
 export async function callTool(path: string, formData: FormData): Promise<Response> {
   // Privacy-first: tools with a browser-side implementation run entirely
   // locally — the file never leaves the user's machine.
   const { clientEngines } = await import("./client-tools");
   const engine = clientEngines[path];
-  if (engine) return engine(formData);
+  if (engine && !serverAllowed) return engine(formData);
 
   for (const value of formData.values()) {
     if (value instanceof File && value.size > MAX_UPLOAD_MB * 1024 * 1024) {
@@ -43,9 +57,9 @@ export async function callTool(path: string, formData: FormData): Promise<Respon
       body: formData,
     });
   } catch {
-    const local = ALL_TOOLS.filter((tool) => tool.local).map((tool) => tool.name);
+    const needy = ALL_TOOLS.filter((tool) => tool.status === "available" && !tool.local).map((tool) => tool.name);
     throw new ApiError(
-      `Couldn't reach the RiqoPDF server. Check your connection and try again in a minute. These tools don't need it: ${local.join(", ")}.`,
+      `Couldn't reach the RiqoPDF server. Check your connection and try again in a minute. Only ${needy.join(", ")} need it. Every other tool works without it.`,
     );
   }
 

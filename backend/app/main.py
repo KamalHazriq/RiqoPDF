@@ -2,30 +2,25 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import CORS_ORIGINS, RATE_LIMIT
+from .engine import ToolError
 from .ratelimit import RateLimitMiddleware
 from .routers import (
-    compress,
     crop_pages,
     convert,
+    engine,
     forms,
     jpg_to_pdf,
     merge,
     ocr,
     organize,
     page_numbers,
-    pdf_to_excel,
-    pdf_to_html,
     pdf_to_jpg,
-    pdf_to_markdown,
-    pdf_to_powerpoint,
-    pdf_to_word,
     pdfa,
     protect,
-    redact,
-    repair,
     rotate,
     sign,
     split,
@@ -74,6 +69,12 @@ app.add_middleware(
     ],
 )
 
+
+@app.exception_handler(ToolError)
+async def explain(request, error: ToolError):
+    return JSONResponse({"detail": error.message}, status_code=error.status)
+
+
 _job_lock = asyncio.Lock()
 
 
@@ -92,25 +93,18 @@ tools = APIRouter(prefix="/api/tools", dependencies=[Depends(one_job_at_a_time, 
 
 tools.include_router(merge.router, tags=["merge"])
 tools.include_router(split.router, tags=["split"])
-tools.include_router(compress.router, tags=["compress"])
 tools.include_router(rotate.router, tags=["rotate"])
 tools.include_router(organize.router, tags=["organize"])
 tools.include_router(jpg_to_pdf.router, tags=["jpg-to-pdf"])
 tools.include_router(pdf_to_jpg.router, tags=["pdf-to-jpg"])
+tools.include_router(engine.router, tags=["engine"])
 tools.include_router(convert.router, tags=["convert"])
-tools.include_router(pdf_to_html.router, tags=["pdf-to-html"])
-tools.include_router(pdf_to_markdown.router, tags=["pdf-to-markdown"])
-tools.include_router(pdf_to_word.router, tags=["pdf-to-word"])
-tools.include_router(pdf_to_excel.router, tags=["pdf-to-excel"])
-tools.include_router(pdf_to_powerpoint.router, tags=["pdf-to-powerpoint"])
 tools.include_router(watermark.router, tags=["watermark"])
-tools.include_router(redact.router, tags=["redact"])
 tools.include_router(sign.router, tags=["sign"])
 tools.include_router(forms.router, tags=["forms"])
 tools.include_router(protect.router, tags=["protect"])
 tools.include_router(crop_pages.router, tags=["crop"])
 tools.include_router(page_numbers.router, tags=["page-numbers"])
-tools.include_router(repair.router, tags=["repair"])
 tools.include_router(ocr.router, tags=["ocr"])
 tools.include_router(pdfa.router, tags=["pdfa"])
 

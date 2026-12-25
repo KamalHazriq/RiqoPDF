@@ -1,14 +1,15 @@
 import zipfile
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from ..engine.pages import parse_page_indices
+from ..engine.structure import extract_picture
 from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import extract_picture
-from ..utils import parse_page_indices, require_pdf, save_pdf
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 

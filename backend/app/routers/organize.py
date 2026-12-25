@@ -3,9 +3,10 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from ..engine.pages import parse_page_indices, parse_page_sequence
 from ..pages import copy_pages
 from ..storage import delete_job_dir, new_job_dir
-from ..utils import parse_page_indices, parse_page_sequence, require_pdf, save_pdf
+from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
 

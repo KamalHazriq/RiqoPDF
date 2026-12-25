@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from .config import JOB_ROOT, JOB_TTL_SECONDS
+from .engine.errors import ToolError
 
 
 def new_job_dir() -> Path:
@@ -27,7 +28,7 @@ def cleaned_up_on_failure(job_dir: Path, action: str) -> Iterator[None]:
     into a readable one: "Could not <action>: ..."."""
     try:
         yield
-    except HTTPException:
+    except (HTTPException, ToolError):
         delete_job_dir(job_dir)
         raise
     except Exception as exc:

@@ -7,15 +7,17 @@ import { ContinueWith } from "@/components/continue-with";
 import { FileChecks } from "@/components/file-checks";
 import { ResultReceipt } from "@/components/result-receipt";
 import { Button } from "@/components/ui/button";
-import { downloadBlob, wakeServer } from "@/lib/api";
+import { downloadBlob, wakeServer, withServer } from "@/lib/api";
 import { runEach, zipResults, type Failure, type Result } from "@/lib/batch";
 import { reportProgress, useProgress } from "@/lib/progress";
-import { getTool } from "@/lib/tools-catalog";
+import { getTool, SHARED_TOOLS } from "@/lib/tools-catalog";
 
 type Stage = "idle" | "processing" | "done" | "error";
 
 /** A free server sleeps when nobody uses it, and takes a while to wake. */
 const SLOW_START_MS = 8000;
+/** Offer a way out once a job on the device has gone on for a while. */
+const LONG_JOB_MS = 12_000;
 
 interface ProcessFlowProps {
   /** Tool slug, as in tools-catalog. */
@@ -49,8 +51,10 @@ export function ProcessFlow({
   const [done, setDone] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [failures, setFailures] = useState<Failure[]>([]);
+  const [onServer, setOnServer] = useState(false);
   const progress = useProgress();
   const usesServer = !getTool(tool)?.local;
+  const isShared = SHARED_TOOLS.includes(tool);
   const hasFiles = files.length > 0;
 
   // The server takes a while to start, so ask it to before it's needed.
@@ -58,16 +62,23 @@ export function ProcessFlow({
     if (usesServer) wakeServer();
   }, [usesServer, hasFiles]);
 
+  // The same goes for what a tool has to download, once it looks like it'll be used.
+  useEffect(() => {
+    if (isShared && hasFiles) import("@/lib/engine").then(({ warmUp }) => warmUp(tool));
+  }, [isShared, hasFiles, tool]);
+
   // A finished or failed run belongs to the files and settings it ran with.
   // Once those change, go back to the start instead of offering the old download.
   const stage = lastRun.files === files && lastRun.inputs === inputs ? lastRun.stage : "idle";
   const setStage = (next: Stage) => setLastRun({ stage: next, files, inputs });
   const queue = batch ? files : files.slice(0, 1);
 
-  async function handleRun() {
+  async function handleRun(onServer = false) {
     setStage("processing");
     setDone(0);
-    const outcome = await runEach(queue, run, fallbackFilename, setDone);
+    setOnServer(onServer);
+    const work = () => runEach(queue, run, fallbackFilename, setDone);
+    const outcome = await (onServer ? withServer(work) : work());
     reportProgress("");
     setResults(outcome.results);
     setFailures(outcome.failures);
@@ -80,7 +91,7 @@ export function ProcessFlow({
       <AnimatePresence mode="wait">
         {stage === "idle" && (
           <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <Button size="lg" disabled={!canRun} onClick={handleRun} className="w-full">
+            <Button size="lg" disabled={!canRun} onClick={() => handleRun()} className="w-full">
               {batch && files.length > 1 ? `${runLabel} (${files.length} files)` : runLabel}
             </Button>
           </motion.div>
@@ -112,7 +123,8 @@ export function ProcessFlow({
                 />
               )}
             </div>
-            {usesServer && <SlowStartNote key={done} />}
+            {(usesServer || onServer) && <SlowStartNote key={done} />}
+            {isShared && !onServer && <StopButton />}
           </motion.div>
         )}
 
@@ -157,6 +169,17 @@ export function ProcessFlow({
             <Button variant="outline" onClick={() => setStage("idle")}>
               Try again
             </Button>
+            {failures.some((failure) => failure.serverCanHelp) && (
+              <>
+                <Button variant="outline" onClick={() => handleRun(true)}>
+                  Use our server instead
+                </Button>
+                <p className="max-w-sm text-center text-xs text-red-700 dark:text-red-300">
+                  This uploads {queue.length > 1 ? "your files" : "your file"}, up to 100 MB each. The server deletes{" "}
+                  {queue.length > 1 ? "them" : "it"} right after processing.
+                </p>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -164,13 +187,26 @@ export function ProcessFlow({
   );
 }
 
-function SlowStartNote() {
-  const [slow, setSlow] = useState(false);
+/** Whether this has been on screen for a while. */
+function useLingering(ms: number): boolean {
+  const [lingering, setLingering] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), SLOW_START_MS);
+    const timer = setTimeout(() => setLingering(true), ms);
     return () => clearTimeout(timer);
-  }, []);
-  return slow ? (
+  }, [ms]);
+  return lingering;
+}
+
+function StopButton() {
+  return useLingering(LONG_JOB_MS) ? (
+    <Button variant="outline" onClick={() => import("@/lib/engine").then(({ stopEngine }) => stopEngine())}>
+      Stop
+    </Button>
+  ) : null;
+}
+
+function SlowStartNote() {
+  return useLingering(SLOW_START_MS) ? (
     <p className="max-w-sm text-center text-xs text-neutral-500 dark:text-neutral-400">
       Still working. The server sleeps when it isn&apos;t used, so the first file can take up to a minute.
     </p>

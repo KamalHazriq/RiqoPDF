@@ -1,21 +1,14 @@
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, UploadFile
-from fastapi.responses import FileResponse
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, Cell
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
-from starlette.background import BackgroundTask
 
-from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
-from ..structure import Table, Text, document_pages
-from ..text_layer import read_scans
-from ..typed_cells import typed_cell
-from ..utils import require_pdf, save_pdf
-
-router = APIRouter()
+from .scans import read_page_count
+from .structure import Table, Text, document_pages
+from .typed_cells import typed_cell
 
 MAX_COLUMN_WIDTH = 60
 
@@ -67,22 +60,7 @@ def write_workbook(src: Path, out: Path, scanned: bool = False) -> None:
     book.save(out)
 
 
-@router.post("/pdf-to-excel")
-def pdf_to_excel(file: UploadFile = File(...), language: str = Form("eng")):
-    require_pdf(file.filename)
-    job_dir = new_job_dir()
-    src = job_dir / "in.pdf"
-    save_pdf(file, src)
-    out_path = job_dir / "converted.xlsx"
-
-    with cleaned_up_on_failure(job_dir, "convert PDF to Excel"):
-        src, scanned = read_scans(src, language)
-        write_workbook(src, out_path, bool(scanned))
-
-    return FileResponse(
-        out_path,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        filename="converted.xlsx",
-        headers={"X-Scanned-Pages": str(scanned)},
-        background=BackgroundTask(delete_job_dir, job_dir),
-    )
+def run(src: Path, out: Path, options: dict[str, str]) -> dict[str, str]:
+    scanned = read_page_count(src)
+    write_workbook(src, out, bool(scanned))
+    return {"X-Scanned-Pages": str(scanned)}
