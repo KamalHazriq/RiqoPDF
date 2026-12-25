@@ -8,8 +8,8 @@ const CONVERTED = "Fillable fields won't be fillable in the converted file.";
 const FORM_EFFECTS: Record<string, string> = {
   "merge-pdf": COPIED_PAGES,
   "split-pdf": COPIED_PAGES,
-  "organize-pdf": COPIED_PAGES,
-  "compress-pdf": "Fillable fields may be flattened: what's typed stays visible but can't be edited.",
+  "organize-pdf": "If you delete or repeat pages, fillable fields keep what's typed in them but can't be edited in the new file.",
+  "pdf-to-pdfa": "Fillable fields become part of the page: what's typed stays visible but can't be edited.",
   "pdf-to-word": CONVERTED,
   "pdf-to-excel": CONVERTED,
   "pdf-to-powerpoint": CONVERTED,
@@ -19,7 +19,7 @@ const FORM_EFFECTS: Record<string, string> = {
 };
 
 /** Tools that redraw or rebuild text, where a substituted font becomes permanent. */
-const REDRAWS_TEXT = new Set(["compress-pdf", "pdf-to-jpg", "pdf-to-word", "pdf-to-powerpoint", "pdf-to-html"]);
+const REDRAWS_TEXT = new Set(["compress-pdf", "pdf-to-pdfa", "pdf-to-jpg", "pdf-to-word", "pdf-to-powerpoint", "pdf-to-html"]);
 
 const OFFICE_FONTS =
   "Fonts that aren't installed on the server are swapped for the closest match, which can shift line breaks.";

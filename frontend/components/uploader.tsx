@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Reorder } from "framer-motion";
-import { FileText, GripVertical, UploadCloud, X } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, GripVertical, UploadCloud, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getPdfThumbnail } from "@/lib/pdf-thumbnail";
 
@@ -22,6 +22,12 @@ function FileThumbnail({ file }: { file: File }) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (file.type.startsWith("image/")) {
+      const objectUrl = URL.createObjectURL(file);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL has to be released with this effect
+      setUrl(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    }
     let cancelled = false;
     getPdfThumbnail(file).then((result) => {
       if (!cancelled) setUrl(result);
@@ -43,6 +49,39 @@ function FileThumbnail({ file }: { file: File }) {
   );
 }
 
+/** The same check the browser's file picker makes for `accept`. */
+function accepts(accept: string, file: File): boolean {
+  return accept.split(",").some((rule) => {
+    const wanted = rule.trim().toLowerCase();
+    if (wanted.startsWith(".")) return file.name.toLowerCase().endsWith(wanted);
+    if (wanted.endsWith("/*")) return file.type.startsWith(wanted.slice(0, -1));
+    // Some systems report no type at all; the tool itself then has the last word.
+    return file.type === wanted || (!file.type && (wanted !== "application/pdf" || /\.pdf$/i.test(file.name)));
+  });
+}
+
+const keys = new WeakMap<File, number>();
+let lastKey = 0;
+/** The same file can be added twice, so its name can't be its key. */
+function keyOf(file: File): number {
+  if (!keys.has(file)) keys.set(file, ++lastKey);
+  return keys.get(file)!;
+}
+
+function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-30 dark:text-neutral-400 dark:hover:text-white"
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Uploader({
   accept,
   multiple = false,
@@ -54,10 +93,14 @@ export function Uploader({
 }: UploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [refused, setRefused] = useState(0);
 
   function addFiles(list: FileList | null) {
     if (!list) return;
-    const incoming = Array.from(list);
+    // A dropped file skips the picker's own filter, so check it here.
+    const incoming = Array.from(list).filter((file) => accepts(accept, file));
+    setRefused(list.length - incoming.length);
+    if (!incoming.length) return;
     onFilesChange(multiple ? [...files, ...incoming] : incoming.slice(0, 1));
   }
 
@@ -71,13 +114,18 @@ export function Uploader({
     onFilesChange(files.filter((_, i) => i !== index));
   }
 
+  function moveFile(from: number, to: number) {
+    const next = [...files];
+    next.splice(to, 0, ...next.splice(from, 1));
+    onFilesChange(next);
+  }
+
   const itemClass =
     "flex items-center gap-2 rounded-lg border border-neutral-200 bg-surface px-3 py-2 text-sm dark:border-neutral-800";
 
   return (
     <div className="flex flex-col gap-3">
       <div
-        onClick={() => inputRef.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
           setDragActive(true);
@@ -85,21 +133,29 @@ export function Uploader({
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-10 text-center transition-colors",
+          "relative flex items-center justify-center gap-2 rounded-xl border-2 border-dashed text-center transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40",
+          // Once there's a file, make room for the work itself.
+          files.length ? "p-3" : "flex-col p-10",
           dragActive
             ? "border-primary bg-primary-tint"
             : "border-neutral-200 hover:border-primary/50 dark:border-neutral-800 dark:hover:border-neutral-600",
         )}
       >
-        <UploadCloud className={cn(dragActive ? "text-primary-text" : "text-neutral-400")} size={28} />
-        <p className="text-sm text-neutral-600 dark:text-neutral-300">
-          {label ?? "Drag & drop or click to upload"}
-        </p>
+        <UploadCloud className={cn(dragActive ? "text-primary-text" : "text-neutral-400")} size={files.length ? 18 : 28} />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          // Stretched over the whole drop zone, so a click anywhere works.
+          className="text-sm text-neutral-600 after:absolute after:inset-0 after:cursor-pointer focus-visible:outline-none dark:text-neutral-300"
+        >
+          {!files.length ? (label ?? "Drag & drop or click to upload") : multiple ? "Add more files" : "Choose a different file"}
+        </button>
         <input
           ref={inputRef}
           type="file"
           accept={accept}
           multiple={multiple}
+          tabIndex={-1}
           className="hidden"
           onChange={(e) => {
             addFiles(e.target.files);
@@ -107,6 +163,22 @@ export function Uploader({
           }}
         />
       </div>
+
+      <p role="status" className="text-sm text-red-700 empty:hidden dark:text-red-300">
+        {refused > 0 && `${refused === 1 ? "One file was" : `${refused} files were`} skipped: this tool can't open that type.`}
+      </p>
+
+      {sortable && files.length > 1 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => onFilesChange([...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))}
+            className="rounded-md text-xs text-neutral-500 transition-colors hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-neutral-400"
+          >
+            Sort by name
+          </button>
+        </div>
+      )}
 
       {files.length > 0 && sortable && (
         <Reorder.Group
@@ -117,18 +189,21 @@ export function Uploader({
           className="flex flex-col gap-2"
         >
           {files.map((file, i) => (
-            <Reorder.Item as="li" key={`${file.name}-${file.size}-${i}`} value={file} className={cn(itemClass, "cursor-grab active:cursor-grabbing")}>
+            <Reorder.Item as="li" key={keyOf(file)} value={file} className={cn(itemClass, "cursor-grab active:cursor-grabbing")}>
               <GripVertical size={14} className="shrink-0 text-neutral-300 dark:text-neutral-600" />
               {thumbnails && <FileThumbnail file={file} />}
               <span className="truncate">{file.name}</span>
-              <button
-                type="button"
-                onClick={() => removeFile(i)}
-                className="ml-auto shrink-0 text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
-                aria-label={`Remove ${file.name}`}
-              >
-                <X size={16} />
-              </button>
+              <span className="ml-auto flex shrink-0 items-center">
+                <IconButton label={`Move ${file.name} up`} disabled={i === 0} onClick={() => moveFile(i, i - 1)}>
+                  <ArrowUp size={15} />
+                </IconButton>
+                <IconButton label={`Move ${file.name} down`} disabled={i === files.length - 1} onClick={() => moveFile(i, i + 1)}>
+                  <ArrowDown size={15} />
+                </IconButton>
+                <IconButton label={`Remove ${file.name}`} onClick={() => removeFile(i)}>
+                  <X size={16} />
+                </IconButton>
+              </span>
             </Reorder.Item>
           ))}
         </Reorder.Group>
@@ -140,14 +215,11 @@ export function Uploader({
             <li key={`${file.name}-${i}`} className={itemClass}>
               {thumbnails && <FileThumbnail file={file} />}
               <span className="truncate">{file.name}</span>
-              <button
-                type="button"
-                onClick={() => removeFile(i)}
-                className="ml-auto shrink-0 text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
-                aria-label={`Remove ${file.name}`}
-              >
-                <X size={16} />
-              </button>
+              <span className="ml-auto shrink-0">
+                <IconButton label={`Remove ${file.name}`} onClick={() => removeFile(i)}>
+                  <X size={16} />
+                </IconButton>
+              </span>
             </li>
           ))}
         </ul>

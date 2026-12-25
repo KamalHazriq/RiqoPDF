@@ -7,11 +7,11 @@ export default function Home() {
   return (
     <div className="flex flex-1 flex-col">
       <header className="border-b border-neutral-200 dark:border-neutral-800">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
           <span className="text-lg font-semibold tracking-tight">RiqoPDF</span>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-              <ShieldCheck size={16} />
+              <ShieldCheck size={16} className="shrink-0" />
               Files auto-deleted after processing
             </div>
             <ThemeToggle />
@@ -35,7 +35,7 @@ export default function Home() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-24">
         {CATEGORIES.map((category) => (
           <section key={category.name} className="mb-12">
-            <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-neutral-400">
+            <h2 className="mb-4 text-sm font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {category.name}
             </h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -47,7 +47,7 @@ export default function Home() {
         ))}
       </main>
 
-      <footer className="border-t border-neutral-200 py-8 text-center text-xs text-neutral-400 dark:border-neutral-800">
+      <footer className="border-t border-neutral-200 py-8 text-center text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
         RiqoPDF — a free, privacy-first PDF toolkit.
       </footer>
     </div>

@@ -62,7 +62,9 @@ test("a finished result goes away when the file is swapped, and signed files get
   await page.goto("/tools/rotate-pdf");
   const input = page.locator('input[type="file"]');
   await input.setInputFiles({ name: "one.pdf", mimeType: "application/pdf", buffer: Buffer.from(await samplePdf()) });
-  await page.getByRole("button", { name: /rotate/i }).last().click();
+  await expect(page.getByRole("button", { name: "Rotate PDF" })).toBeDisabled();
+  await page.getByRole("button", { name: "Turn page 2 right" }).click();
+  await page.getByRole("button", { name: "Rotate PDF" }).click();
   await expect(page.getByRole("button", { name: "Download one-rotated.pdf" })).toBeVisible();
   await input.setInputFiles({ name: "two.pdf", mimeType: "application/pdf", buffer: Buffer.from(await signedPdf()) });
   await expect(page.getByRole("button", { name: "Download one-rotated.pdf" })).toHaveCount(0);

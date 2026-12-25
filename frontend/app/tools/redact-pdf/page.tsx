@@ -1,70 +1,164 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { TriangleAlert } from "lucide-react";
+import { Field, PagesField, inputClass } from "@/components/fields";
+import { PageStage, PreviewStatus, dragBox, type StagePoint } from "@/components/page-stage";
+import { PlacedBox } from "@/components/placed-box";
+import { ProcessFlow } from "@/components/process-flow";
 import { ToolPageShell } from "@/components/tool-page-shell";
 import { Uploader } from "@/components/uploader";
-import { ProcessFlow } from "@/components/process-flow";
+import { Button } from "@/components/ui/button";
 import { callTool } from "@/lib/api";
+import { toFormData } from "@/lib/form-data";
+import type { ViewBox } from "@/lib/page-geometry";
+import { scanForPersonalData, type FoundData } from "@/lib/personal-data";
+import { usePdfPreview } from "@/lib/use-pdf-preview";
+
+interface MarkedArea extends ViewBox {
+  id: number;
+  page: number;
+}
+
+const linesOf = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 
 export default function RedactPdfPage() {
   const [files, setFiles] = useState<File[]>([]);
+  const { doc, error, opening } = usePdfPreview(files[0]);
+  const [page, setPage] = useState(0);
   const [searchText, setSearchText] = useState("");
   const [pages, setPages] = useState("");
+  const [areas, setAreas] = useState<MarkedArea[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [drawing, setDrawing] = useState<StagePoint[] | null>(null);
+
+  const terms = linesOf(searchText);
+  const fields = {
+    search_text: terms.join("\n"),
+    pages,
+    areas: areas.length
+      ? JSON.stringify(areas.map(({ page, xPct, yPct, wPct, hPct }) => ({ page: page + 1, x: xPct, y: yPct, width: wPct, height: hPct })))
+      : "",
+  };
+
+  function toggleTerm(term: string) {
+    setSearchText((terms.includes(term) ? terms.filter((other) => other !== term) : [...terms, term]).join("\n"));
+  }
 
   return (
     <ToolPageShell
+      wide
       title="Redact PDF"
-      description="Permanently remove a piece of text from the pages, comments, form fields, bookmarks, links, and document details. It's deleted, not just covered."
+      description="Permanently remove text, pictures, or whole areas. What you mark is deleted from the file, not just covered."
     >
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
+      <Uploader
+        accept="application/pdf"
+        files={files}
+        onFilesChange={(next) => {
+          setFiles(next);
+          setPage(0);
+          setAreas([]);
+        }}
+        label="Drag & drop a PDF, or click to upload"
+      />
+      <PreviewStatus opening={opening} error={error} />
 
-      <div className="mt-6 flex flex-col gap-4">
-        <div>
-          <p className="mb-2 text-sm font-medium">Text to redact</p>
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="e.g. Social Security Number"
-            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-          />
-          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-            Words inside scanned pages or pictures can&apos;t be found this way. Run OCR PDF first, then redact.
-          </p>
-        </div>
-        <div>
-          <p className="mb-2 text-sm font-medium">Pages (leave empty to search every page)</p>
-          <input
-            type="text"
-            value={pages}
-            onChange={(e) => setPages(e.target.value)}
-            placeholder="e.g. 1,3,5-7"
-            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
-          />
-        </div>
-      </div>
+      {files.length > 0 && !opening && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-5 lg:order-2">
+            <Field
+              label="Text to remove"
+              hint="One per line. It's also removed from comments, form fields, bookmarks, links, and document details."
+            >
+              {(ids) => (
+                <textarea
+                  {...ids}
+                  rows={4}
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder={"e.g. Jane Smith\n+60 12-345 6789"}
+                  className={inputClass}
+                />
+              )}
+            </Field>
+            {doc && <Suggestions doc={doc} terms={terms} onToggle={toggleTerm} />}
+            <PagesField label="Pages to search (leave empty for all)" value={pages} onChange={setPages} />
+            <div>
+              <p className="text-sm font-medium">Areas to remove</p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                Drag over anything on the page: a signature, a photo, part of a scan.
+              </p>
+              {areas.length > 0 && (
+                <div className="mt-2 flex items-center gap-2">
+                  <p role="status" className="text-sm">
+                    {areas.length} marked
+                  </p>
+                  <Button variant="ghost" size="sm" onClick={() => setAreas([])}>
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
 
-      <div className="mt-6">
+          {doc && (
+            <PageStage
+              doc={doc}
+              page={page}
+              onPageChange={setPage}
+              label={files[0].name}
+              cursor="crosshair"
+              onDraw={(points, done) => {
+                setDrawing(done ? null : points);
+                const box = dragBox(points);
+                if (!done || box.wPct < 0.5 || box.hPct < 0.3) return;
+                const id = (areas.at(-1)?.id ?? 0) + 1;
+                setAreas([...areas, { id, page, ...box }]);
+                setSelected(id);
+              }}
+            >
+              {() => (
+                <>
+                  {areas
+                    .filter((area) => area.page === page)
+                    .map((area, i) => (
+                      <PlacedBox
+                        key={area.id}
+                        box={area}
+                        label={`Area to remove ${i + 1}`}
+                        selected={area.id === selected}
+                        onSelect={() => setSelected(area.id)}
+                        onChange={(box) => setAreas(areas.map((other) => (other.id === area.id ? { ...other, ...box } : other)))}
+                        onDelete={() => setAreas(areas.filter((other) => other.id !== area.id))}
+                        // See-through until it's final, so you can check what's under it.
+                        className="bg-black/60"
+                      />
+                    ))}
+                  {drawing && <DrawnArea box={dragBox(drawing)} />}
+                </>
+              )}
+            </PageStage>
+          )}
+        </div>
+      )}
+
+      <div className="mx-auto mt-8 max-w-2xl">
         <ProcessFlow
           tool="redact-pdf"
           files={files}
-          canRun={files.length === 1 && searchText.trim().length > 0}
+          inputs={JSON.stringify(fields)}
+          canRun={files.length === 1 && (terms.length > 0 || areas.length > 0)}
           fallbackFilename="redacted.pdf"
           runLabel="Redact PDF"
-          run={() => {
-            const formData = new FormData();
-            formData.append("file", files[0]);
-            formData.append("search_text", searchText);
-            if (pages.trim()) formData.append("pages", pages);
-            return callTool("redact-pdf", formData);
-          }}
+          run={(file) => callTool("redact-pdf", toFormData({ file, ...fields }))}
           renderResultInfo={(res) => {
             const count = Number(res.headers.get("x-redaction-count"));
             const attachments = Number(res.headers.get("x-unchecked-attachments"));
             if (!count) return null;
             return (
               <div className="flex flex-col items-center gap-1 text-center">
-                <p className="text-sm text-neutral-500">
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   Removed from {count} {count === 1 ? "place" : "places"}. Look through the file before you share it.
                 </p>
                 {attachments > 0 && (
@@ -78,5 +172,61 @@ export default function RedactPdfPage() {
         />
       </div>
     </ToolPageShell>
+  );
+}
+
+function DrawnArea({ box }: { box: ViewBox }) {
+  return (
+    <div
+      className="pointer-events-none absolute border-2 border-dashed border-primary bg-black/40"
+      style={{ left: `${box.xPct}%`, top: `${box.yPct}%`, width: `${box.wPct}%`, height: `${box.hPct}%` }}
+    />
+  );
+}
+
+/** Things that look private, found on this device, one click away from being removed. */
+function Suggestions({ doc, terms, onToggle }: { doc: PDFDocumentProxy; terms: string[]; onToggle: (term: string) => void }) {
+  const [scan, setScan] = useState<{ doc: PDFDocumentProxy; found: FoundData[]; hasText: boolean } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    scanForPersonalData(doc).then(
+      (result) => !cancelled && setScan({ doc, ...result }),
+      () => {}, // The document was closed, or can't be read: no suggestions.
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [doc]);
+
+  if (scan?.doc !== doc) return null;
+  if (!scan.hasText) {
+    return (
+      <p className="flex gap-2 text-sm text-amber-900 dark:text-amber-200">
+        <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+        This looks like a scan, so there&apos;s no text to search. Mark areas on the page instead, or run OCR PDF first.
+      </p>
+    );
+  }
+  if (!scan.found.length) return null;
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">Found in this PDF</legend>
+      <p className="mt-1 mb-2 text-xs text-neutral-500 dark:text-neutral-400">
+        Tap to add. This only spots common patterns, so check for names and addresses yourself.
+      </p>
+      <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto p-0.5">
+        {scan.found.map(({ kind, text }) => (
+          <label
+            key={text}
+            title={kind}
+            className="cursor-pointer rounded-full border border-neutral-200 px-3 py-1 text-xs transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary-tint has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary dark:border-neutral-800 dark:has-[:checked]:border-primary"
+          >
+            <input type="checkbox" aria-label={`${kind}: ${text}`} checked={terms.includes(text)} onChange={() => onToggle(text)} className="sr-only" />
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

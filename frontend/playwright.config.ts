@@ -4,6 +4,7 @@ const PORT = 3100;
 
 export default defineConfig({
   testDir: "./tests",
+  fullyParallel: true,
   use: { baseURL: `http://localhost:${PORT}` },
   webServer: {
     command: `npm run dev -- --port ${PORT}`,

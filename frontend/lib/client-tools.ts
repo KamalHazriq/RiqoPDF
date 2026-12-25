@@ -1,17 +1,32 @@
-import { PDFDocument, PDFFont, PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, PDFPage, PageSizes, degrees } from "pdf-lib";
 import JSZip from "jszip";
 import { ApiError } from "./api";
+import { addFormFields, type NewField } from "./form-builder";
+import { fillForm, type FieldValue } from "./form-filler";
+import { embedImage } from "./images";
+import { annotate } from "./pdf-editor-export";
+import type { Annotation } from "./pdf-editor-types";
+import { boxOnPage, viewSize } from "./page-geometry";
 import { appendPages } from "./pdf-pages";
-import { parsePageIndices, parsePageSequence } from "./page-spec";
+import { parsePageGroups, parsePageIndices, parsePageSequence } from "./page-spec";
+import { centredOn, drawUnderneath, imageStamp, textStamp, turnedSize, type FontFamily, type Stamp } from "./stamps";
 
 /**
  * Browser-side implementations of the tools that don't need server binaries.
  * Each engine receives the same FormData the backend route would, and returns
- * a Response shaped like the backend's (content-disposition + custom headers),
- * or null to signal "fall through to the backend API".
+ * a Response shaped like the backend's (content-disposition + custom headers).
  */
 
-type Engine = (fd: FormData) => Promise<Response | null>;
+type Engine = (fd: FormData) => Promise<Response>;
+
+function text(fd: FormData, name: string, fallback = ""): string {
+  return (fd.get(name) as string | null) || fallback;
+}
+
+function number(fd: FormData, name: string, fallback: number): number {
+  const value = parseFloat(text(fd, name));
+  return Number.isFinite(value) ? value : fallback;
+}
 
 function fileResponse(blob: Blob | Uint8Array, filename: string, extra: Record<string, string> = {}): Response {
   const body = blob instanceof Blob ? blob : new Blob([blob as BlobPart], { type: "application/pdf" });
@@ -28,6 +43,19 @@ async function loadPdf(file: File): Promise<PDFDocument> {
   }
 }
 
+/** The pages a tool should change: the "pages" field, or all of them. */
+function targetPages(fd: FormData, doc: PDFDocument): PDFPage[] {
+  const spec = text(fd, "pages").trim();
+  const pages = doc.getPages();
+  return spec ? parsePageIndices(spec, pages.length).map((i) => pages[i]) : pages;
+}
+
+async function pickPages(src: PDFDocument, indices: number[]): Promise<Uint8Array> {
+  const out = await PDFDocument.create();
+  await appendPages(out, src, indices);
+  return out.save();
+}
+
 const mergePdf: Engine = async (fd) => {
   const files = fd.getAll("files") as File[];
   if (files.length < 2) throw new ApiError("Upload at least 2 PDF files to merge");
@@ -39,48 +67,97 @@ const mergePdf: Engine = async (fd) => {
   return fileResponse(await out.save(), "merged.pdf");
 };
 
+/** Consecutive page groups that each stay under `limit` bytes. */
+async function groupsUnderSize(src: PDFDocument, limit: number): Promise<number[][]> {
+  const groups: number[][] = [];
+  let size = 0;
+  for (const index of src.getPageIndices()) {
+    // Pages saved together share fonts and images, so the sum of their
+    // separate sizes is an upper bound: groups never end up over the limit.
+    const alone = (await pickPages(src, [index])).length;
+    if (alone > limit) throw new ApiError(`Page ${index + 1} is larger than that on its own. Choose a bigger size.`);
+    if (!groups.length || size + alone > limit) {
+      groups.push([]);
+      size = 0;
+    }
+    groups.at(-1)!.push(index);
+    size += alone;
+  }
+  return groups;
+}
+
 const splitPdf: Engine = async (fd) => {
-  const file = fd.get("file") as File;
-  const mode = (fd.get("mode") as string) || "every-page";
-  const src = await loadPdf(file);
+  const mode = text(fd, "mode", "every-page");
+  const src = await loadPdf(fd.get("file") as File);
   const pageCount = src.getPageCount();
+  const spec = text(fd, "pages");
 
+  let groups: number[][];
   if (mode === "pages") {
-    const spec = (fd.get("pages") as string) || "";
     if (!spec) throw new ApiError("Provide a page range, e.g. '1,3,5-7'");
-    const indices = parsePageIndices(spec, pageCount);
-    const out = await PDFDocument.create();
-    await appendPages(out, src, indices);
-    return fileResponse(await out.save(), "split.pdf");
+    return fileResponse(await pickPages(src, parsePageIndices(spec, pageCount)), "split.pdf");
+  } else if (mode === "ranges") {
+    groups = parsePageGroups(spec, pageCount);
+  } else if (mode === "every-n") {
+    const size = Math.floor(number(fd, "every", 0));
+    if (size < 1) throw new ApiError("Choose how many pages go in each file");
+    groups = Array.from({ length: Math.ceil(pageCount / size) }, (_, i) =>
+      src.getPageIndices().slice(i * size, (i + 1) * size),
+    );
+  } else if (mode === "size") {
+    const megabytes = number(fd, "max_mb", 0);
+    if (megabytes <= 0) throw new ApiError("Choose a size bigger than 0 MB");
+    groups = await groupsUnderSize(src, megabytes * 1024 * 1024);
+  } else {
+    groups = src.getPageIndices().map((i) => [i]);
   }
 
+  const files = await Promise.all(groups.map((group) => pickPages(src, group)));
+  if (files.length === 1) return fileResponse(files[0], "split.pdf");
+  const digits = String(pageCount).length;
+  const page = (i: number) => String(i + 1).padStart(digits, "0"); // So files sort in page order.
   const zip = new JSZip();
-  for (let i = 0; i < pageCount; i++) {
-    const out = await PDFDocument.create();
-    await appendPages(out, src, [i]);
-    zip.file(`page_${i + 1}.pdf`, await out.save());
-  }
-  const blob = await zip.generateAsync({ type: "blob" });
-  return fileResponse(blob, "split_pages.zip");
+  groups.forEach((group, i) => {
+    const [first, last] = [group[0], group.at(-1)!];
+    const name = first === last ? `page_${page(first)}` : `pages_${page(first)}-${page(last)}`;
+    // Ranges may repeat or overlap; never let one file replace another.
+    zip.file(zip.file(`${name}.pdf`) ? `${name}_${i + 1}.pdf` : `${name}.pdf`, files[i]);
+  });
+  return fileResponse(await zip.generateAsync({ type: "blob" }), "split_pages.zip");
 };
 
 function turnPage(page: PDFPage, turn: number) {
   page.setRotation(degrees((((page.getRotation().angle + turn) % 360) + 360) % 360));
 }
 
+function parseTurns(spec: string, pageCount: number): number[] {
+  const turns = spec.split(",").map(Number);
+  if (turns.length !== pageCount) throw new ApiError("rotations must list one value per page in order");
+  if (turns.some((turn) => turn % 90 !== 0)) throw new ApiError("Each rotation must be a multiple of 90");
+  return turns;
+}
+
 const rotatePdf: Engine = async (fd) => {
-  const file = fd.get("file") as File;
-  const deg = parseInt((fd.get("degrees") as string) || "90", 10);
-  if (deg % 90 !== 0) throw new ApiError("degrees must be a multiple of 90");
-  const spec = (fd.get("pages") as string) || "";
-  const doc = await loadPdf(file);
-  const targets = spec ? new Set(parsePageIndices(spec, doc.getPageCount())) : null;
-  doc.getPages().forEach((page, i) => {
-    if (targets && !targets.has(i)) return;
-    turnPage(page, deg);
-  });
+  const doc = await loadPdf(fd.get("file") as File);
+  const rotations = text(fd, "rotations"); // One value per page, e.g. "0,90,0".
+  if (rotations) {
+    const turns = parseTurns(rotations, doc.getPageCount());
+    doc.getPages().forEach((page, i) => turnPage(page, turns[i]));
+  } else {
+    const turn = number(fd, "degrees", 90);
+    if (turn % 90 !== 0) throw new ApiError("degrees must be a multiple of 90");
+    targetPages(fd, doc).forEach((page) => turnPage(page, turn));
+  }
   return fileResponse(await doc.save(), "rotated.pdf");
 };
+
+/** Pages can inherit their size, rotation and fonts from a parent they're about to leave. */
+function keepInheritedSettings({ node }: PDFPage) {
+  for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"].map((name) => PDFName.of(name))) {
+    const value = node.getInheritableAttribute(key);
+    if (value && !node.has(key)) node.set(key, value);
+  }
+}
 
 const organizePdf: Engine = async (fd) => {
   const file = fd.get("file") as File;
@@ -102,189 +179,195 @@ const organizePdf: Engine = async (fd) => {
     keep = src.getPageIndices().filter((i) => !toDelete.has(i));
   }
 
-  const out = await PDFDocument.create();
-  const pages = await appendPages(out, src, keep);
-  if (rotations) {
-    const turns = rotations.split(",").map(Number);
-    if (turns.length !== pages.length) throw new ApiError("rotations must list one value per page in order");
-    if (turns.some((turn) => turn % 90 !== 0)) throw new ApiError("Each rotation must be a multiple of 90");
-    pages.forEach((page, i) => turnPage(page, turns[i]));
+  const turns = rotations ? parseTurns(rotations, keep.length) : null;
+  const samePages = keep.length === pageCount && new Set(keep).size === pageCount;
+  // Moving pages within the file keeps its bookmarks and fillable fields.
+  // Only build a new file when pages are left out, so nothing of them stays.
+  const out = samePages ? src : await PDFDocument.create();
+  if (samePages) {
+    const pages = src.getPages();
+    pages.forEach(keepInheritedSettings);
+    for (let i = pageCount - 1; i >= 0; i--) src.removePage(i);
+    keep.forEach((i) => src.addPage(pages[i]));
+  } else {
+    await appendPages(out, src, keep);
   }
+  if (turns) out.getPages().forEach((page, i) => turnPage(page, turns[i]));
   return fileResponse(await out.save(), "organized.pdf");
 };
+
+const PAGE_SIZES: Record<string, [number, number]> = { a4: PageSizes.A4, letter: PageSizes.Letter };
+const IMAGE_MARGINS: Record<string, number> = { none: 0, small: 20, big: 40 };
 
 const jpgToPdf: Engine = async (fd) => {
   const files = fd.getAll("files") as File[];
   if (!files.length) throw new ApiError("Upload at least one image");
-  const out = await PDFDocument.create();
-  for (const file of files) {
-    const bytes = await file.arrayBuffer();
-    const isPng = file.type === "image/png" || file.name.toLowerCase().endsWith(".png");
-    const img = isPng ? await out.embedPng(bytes) : await out.embedJpg(bytes);
-    const page = out.addPage([img.width, img.height]);
-    page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+  const size = PAGE_SIZES[text(fd, "page_size", "fit")];
+  const orientation = text(fd, "orientation", "auto");
+  const margin = IMAGE_MARGINS[text(fd, "margin", "none")] ?? 0;
+
+  async function addTo(out: PDFDocument, file: File) {
+    const image = await embedImage(out, file);
+    let [width, height] = size ?? [image.width + 2 * margin, image.height + 2 * margin];
+    if (size && (orientation === "landscape" || (orientation === "auto" && image.width > image.height))) {
+      [width, height] = [height, width];
+    }
+    const fitted = image.scaleToFit(width - 2 * margin, height - 2 * margin);
+    out.addPage([width, height]).drawImage(image, {
+      x: (width - fitted.width) / 2,
+      y: (height - fitted.height) / 2,
+      ...fitted,
+    });
   }
+
+  if (text(fd, "separate") === "true" && files.length > 1) {
+    const zip = new JSZip();
+    for (const [i, file] of files.entries()) {
+      const out = await PDFDocument.create();
+      await addTo(out, file);
+      zip.file(`image_${String(i + 1).padStart(String(files.length).length, "0")}.pdf`, await out.save());
+    }
+    return fileResponse(await zip.generateAsync({ type: "blob" }), "images.zip");
+  }
+  const out = await PDFDocument.create();
+  for (const file of files) await addTo(out, file);
   return fileResponse(await out.save(), "converted.pdf");
 };
 
 const cropPdf: Engine = async (fd) => {
-  const file = fd.get("file") as File;
-  const top = parseFloat((fd.get("top_percent") as string) || "0");
-  const bottom = parseFloat((fd.get("bottom_percent") as string) || "0");
-  const left = parseFloat((fd.get("left_percent") as string) || "0");
-  const right = parseFloat((fd.get("right_percent") as string) || "0");
-  for (const v of [top, bottom, left, right]) {
-    if (v < 0 || v >= 50) throw new ApiError("Each margin must be between 0 and 50 percent");
+  const [top, bottom, left, right] = ["top", "bottom", "left", "right"].map((side) => number(fd, `${side}_percent`, 0));
+  if ([top, bottom, left, right].some((v) => v < 0) || top + bottom > 95 || left + right > 95) {
+    throw new ApiError("Leave at least a small part of the page");
   }
   if (!(top || bottom || left || right)) throw new ApiError("Set at least one margin to crop");
-  const spec = (fd.get("pages") as string) || "";
-  const doc = await loadPdf(file);
-  const targets = spec ? new Set(parsePageIndices(spec, doc.getPageCount())) : null;
-
-  doc.getPages().forEach((page, i) => {
-    if (targets && !targets.has(i)) return;
-    const { x, y, width, height } = page.getMediaBox();
-    // pdf-lib's origin is bottom-left, so the top trim comes off (y + height)
-    page.setCropBox(
-      x + (width * left) / 100,
-      y + (height * bottom) / 100,
-      width * (1 - (left + right) / 100),
-      height * (1 - (top + bottom) / 100),
-    );
-  });
+  const doc = await loadPdf(fd.get("file") as File);
+  for (const page of targetPages(fd, doc)) {
+    // Sides as the reader sees them, whatever way the page is stored.
+    const box = boxOnPage(page, { xPct: left, yPct: top, wPct: 100 - left - right, hPct: 100 - top - bottom });
+    page.setCropBox(box.x, box.y, box.width, box.height);
+  }
   return fileResponse(await doc.save(), "cropped.pdf");
 };
 
-const MARGIN = 28;
-
-function textX(align: string, pageWidth: number, textWidth: number): number {
-  if (align === "left") return MARGIN;
-  if (align === "right") return pageWidth - MARGIN - textWidth;
-  return (pageWidth - textWidth) / 2;
-}
-
 const pageNumbers: Engine = async (fd) => {
-  const file = fd.get("file") as File;
-  const position = (fd.get("position") as string) || "bottom-center";
-  const startAt = parseInt((fd.get("start_at") as string) || "1", 10);
-  const template = (fd.get("template") as string) || "{n}";
-  const fontSize = parseInt((fd.get("font_size") as string) || "11", 10);
-  if (fontSize < 6 || fontSize > 36) throw new ApiError("font_size must be between 6 and 36");
+  const startAt = Math.floor(number(fd, "start_at", 1));
+  const template = text(fd, "template", "{n}");
+  const size = number(fd, "font_size", 11);
+  const margin = number(fd, "margin", 28);
+  if (size < 6 || size > 36) throw new ApiError("font_size must be between 6 and 36");
+  const [vertical, horizontal] = text(fd, "position", "bottom-center").split("-");
+  const mirrored = text(fd, "facing") === "true";
 
-  const doc = await loadPdf(file);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  requireLatinText(font, template);
-  const total = doc.getPageCount();
-  const [vert, horiz] = position.split("-");
+  const doc = await loadPdf(fd.get("file") as File);
+  const all = doc.getPages();
+  const targets = targetPages(fd, doc);
+  // The preview runs on one page of a longer document.
+  const total = number(fd, "total_pages", startAt + targets.length - 1);
+  const style = {
+    size,
+    color: text(fd, "color", "#333333"),
+    bold: text(fd, "bold") === "true",
+    family: text(fd, "family", "sans") as FontFamily,
+  };
 
-  doc.getPages().forEach((page, i) => {
+  for (const [i, page] of targets.entries()) {
     const label = template.replaceAll("{n}", String(startAt + i)).replaceAll("{total}", String(total));
-    const { width, height } = page.getSize();
-    const tw = font.widthOfTextAtSize(label, fontSize);
-    const y = vert === "top" ? height - MARGIN - fontSize : MARGIN;
-    page.drawText(label, {
-      x: textX(horiz, width, tw),
-      y,
-      size: fontSize,
-      font,
-      color: rgb(0.2, 0.2, 0.2),
-    });
-  });
+    const stamp = await textStamp(doc, label, style);
+    const [width, height] = viewSize(page);
+    let side = horizontal;
+    // In a bound book, "right" means the outer edge, which is left on even pages.
+    if (mirrored && all.indexOf(page) % 2 === 1 && side !== "center") side = side === "left" ? "right" : "left";
+    const x = { left: margin, right: width - margin - stamp.width }[side] ?? (width - stamp.width) / 2;
+    stamp.draw(page, x, vertical === "top" ? height - margin - stamp.height : margin);
+  }
   return fileResponse(await doc.save(), "numbered.pdf");
 };
 
-/** The built-in PDF fonts only cover Latin text; say so instead of failing vaguely. */
-function requireLatinText(font: PDFFont, text: string) {
-  try {
-    font.encodeText(text);
-  } catch {
-    throw new ApiError("This tool can only draw Latin letters, numbers, and common symbols. Try different text.");
+const WATERMARK_MARGIN = 28;
+/** Space between copies, as a share of the page width. */
+const TILE_GAP = 0.06;
+
+/** Fill the page with copies in offset rows, covering every corner at any angle. */
+function drawTiles(page: PDFPage, stamp: Stamp, angle: number, opacity: number, scale: number) {
+  const [width, height] = viewSize(page);
+  const [stepX, stepY] = turnedSize(stamp, angle, scale).map((side) => side + width * TILE_GAP);
+  for (let row = 0, y = stepY / 2; y - stepY / 2 < height; row++, y += stepY) {
+    for (let x = row % 2 ? 0 : stepX / 2; x - stepX / 2 < width; x += stepX) {
+      stamp.draw(page, ...centredOn(x, y, stamp, angle, scale), { angle, opacity, scale });
+    }
   }
-}
-
-const WATERMARK_MARGIN = 36;
-
-/** Where drawText must start so the rotated text's bounding box lands at `position`. */
-function watermarkOrigin(position: string, rotation: number, page: [number, number], text: [number, number]) {
-  const turn = ((rotation % 360) + 360) % 360;
-  const [textWidth, textHeight] = text;
-  const [boxWidth, boxHeight] = turn % 180 ? [textHeight, textWidth] : [textWidth, textHeight];
-  const right = page[0] - WATERMARK_MARGIN - boxWidth;
-  const top = page[1] - WATERMARK_MARGIN - boxHeight;
-  const corners: Record<string, [number, number]> = {
-    "top-left": [WATERMARK_MARGIN, top],
-    "top-right": [right, top],
-    "bottom-left": [WATERMARK_MARGIN, WATERMARK_MARGIN],
-    "bottom-right": [right, WATERMARK_MARGIN],
-  };
-  const [x, y] = corners[position] ?? [(page[0] - boxWidth) / 2, (page[1] - boxHeight) / 2];
-  // Text turns counter-clockwise around its start, so the start is a
-  // different corner of the box for each quarter turn.
-  if (turn === 90) return { x: x + boxWidth, y };
-  if (turn === 180) return { x: x + boxWidth, y: y + boxHeight };
-  if (turn === 270) return { x, y: y + boxHeight };
-  return { x, y };
-}
-
-function drawWatermarkText(
-  page: PDFPage,
-  font: PDFFont,
-  text: string,
-  x: number,
-  y: number,
-  size: number,
-  opacity: number,
-  rotation: number,
-) {
-  page.drawText(text, {
-    x,
-    y,
-    size,
-    font,
-    color: rgb(0.5, 0.5, 0.5),
-    opacity,
-    rotate: degrees(rotation),
-  });
 }
 
 const watermark: Engine = async (fd) => {
-  if ((fd.get("watermark_type") as string) !== "text") return null; // image watermark -> backend
-  const file = fd.get("file") as File;
-  const text = ((fd.get("text") as string) || "").trim();
-  if (!text) throw new ApiError("Provide watermark text");
-  const opacity = parseFloat((fd.get("opacity") as string) || "0.4");
-  const rotation = parseInt((fd.get("rotation") as string) || "0", 10);
-  const tile = (fd.get("tile") as string) === "true";
-  const position = (fd.get("position") as string) || "center";
+  const isImage = text(fd, "watermark_type", "text") === "image";
+  const words = text(fd, "text").trim();
+  const opacity = number(fd, "opacity", 0.4);
+  const angle = number(fd, "rotation", 0);
+  const sizePct = number(fd, "size_percent", isImage ? 30 : 50);
+  const tile = text(fd, "tile") === "true";
+  const underneath = text(fd, "layer") === "under";
+  const [vertical, horizontal] = { center: ["middle", "center"] }[text(fd, "position", "center")] ?? text(fd, "position").split("-");
+  if (!isImage && !words) throw new ApiError("Provide watermark text");
+  if (isImage && !(fd.get("image") instanceof File)) throw new ApiError("Upload a watermark image");
   if (opacity <= 0 || opacity > 1) throw new ApiError("opacity must be between 0 and 1");
-  if (rotation % 90 !== 0) throw new ApiError("rotation must be a multiple of 90");
+  if (sizePct < 1 || sizePct > 100) throw new ApiError("size_percent must be between 1 and 100");
 
-  const doc = await loadPdf(file);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  requireLatinText(font, text);
+  const doc = await loadPdf(fd.get("file") as File);
+  const stamp = isImage
+    ? imageStamp(await embedImage(doc, fd.get("image") as File), 200)
+    : await textStamp(doc, words, {
+        size: 48,
+        color: text(fd, "color", "#808080"),
+        bold: text(fd, "bold") === "true",
+        family: text(fd, "family", "sans") as FontFamily,
+      });
 
-  for (const page of doc.getPages()) {
-    const { width, height } = page.getSize();
-    if (tile) {
-      for (let gx = 0; gx < width; gx += 220) {
-        for (let gy = 0; gy < height; gy += 80) {
-          drawWatermarkText(page, font, text, gx, gy, 20, opacity, rotation);
-        }
-      }
-    } else {
-      // Long text shrinks to fit rather than running off the page.
-      const room = (rotation % 180 ? height : width) - 2 * WATERMARK_MARGIN;
-      const size = Math.min(28, (28 * room) / font.widthOfTextAtSize(text, 28));
-      const { x, y } = watermarkOrigin(
-        position,
-        rotation,
-        [width, height],
-        [font.widthOfTextAtSize(text, size), font.heightAtSize(size, { descender: false })],
-      );
-      drawWatermarkText(page, font, text, x, y, size, opacity, rotation);
-    }
+  for (const page of targetPages(fd, doc)) {
+    const [width, height] = viewSize(page);
+    // The chosen size is the watermark's length against the page width, less
+    // if that wouldn't fit once it's turned.
+    const wanted = (width * sizePct) / 100 / stamp.width;
+    const [turnedWidth, turnedHeight] = turnedSize(stamp, angle);
+    const scale = Math.min(
+      wanted,
+      (width - 2 * WATERMARK_MARGIN) / turnedWidth,
+      (height - 2 * WATERMARK_MARGIN) / turnedHeight,
+    );
+    const draw = () => {
+      if (tile) return drawTiles(page, stamp, angle, opacity, scale);
+      const [halfWidth, halfHeight] = [(turnedWidth * scale) / 2, (turnedHeight * scale) / 2];
+      const x = { left: WATERMARK_MARGIN + halfWidth, right: width - WATERMARK_MARGIN - halfWidth }[horizontal] ?? width / 2;
+      const y = { bottom: WATERMARK_MARGIN + halfHeight, top: height - WATERMARK_MARGIN - halfHeight }[vertical] ?? height / 2;
+      stamp.draw(page, ...centredOn(x, y, stamp, angle, scale), { angle, opacity, scale });
+    };
+    if (underneath) drawUnderneath(page, draw);
+    else draw();
   }
   return fileResponse(await doc.save(), "watermarked.pdf");
+};
+
+/** Sign and Edit are the same job: draw what was placed on the pages. */
+function placeItems(filename: string): Engine {
+  return async (fd) => {
+    const items = JSON.parse(text(fd, "items", "[]")) as Annotation[];
+    if (!items.length) throw new ApiError("Add something to the page first");
+    const doc = await loadPdf(fd.get("file") as File);
+    await annotate(doc, items);
+    return fileResponse(await doc.save({ updateFieldAppearances: false }), filename);
+  };
+}
+
+const pdfForms: Engine = async (fd) => {
+  const doc = await loadPdf(fd.get("file") as File);
+  const values = text(fd, "values");
+  if (values) {
+    await fillForm(doc, JSON.parse(values) as Record<string, FieldValue>, text(fd, "finalize") === "true");
+    return fileResponse(await doc.save({ updateFieldAppearances: false }), "filled.pdf");
+  }
+  const fields = JSON.parse(text(fd, "fields", "[]")) as NewField[];
+  if (!fields.length) throw new ApiError("Add at least one field");
+  await addFormFields(doc, fields);
+  return fileResponse(await doc.save(), "form.pdf");
 };
 
 export const clientEngines: Record<string, Engine> = {
@@ -293,7 +376,11 @@ export const clientEngines: Record<string, Engine> = {
   "rotate-pdf": rotatePdf,
   "organize-pdf": organizePdf,
   "jpg-to-pdf": jpgToPdf,
+  "scan-to-pdf": jpgToPdf,
   "crop-pdf": cropPdf,
   "page-numbers": pageNumbers,
   "watermark": watermark,
+  "sign-pdf": placeItems("signed.pdf"),
+  "edit-pdf": placeItems("edited.pdf"),
+  "pdf-forms": pdfForms,
 };

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ToolPageShell } from "@/components/tool-page-shell";
 import { Uploader } from "@/components/uploader";
 import { ProcessFlow } from "@/components/process-flow";
 import { PageOrganizer } from "@/components/page-organizer";
+import { PreviewStatus } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { ApiError, callTool } from "@/lib/api";
 import {
@@ -16,54 +17,26 @@ import {
   type ArrangedPage,
 } from "@/lib/page-arrangement";
 import { parsePageIndices } from "@/lib/page-spec";
-import { openPdfForPreview } from "@/lib/pdf-thumbnail";
-
-type Opened = { file: File; doc: PDFDocumentProxy } | { file: File; error: string };
+import { usePdfPreview } from "@/lib/use-pdf-preview";
 
 export default function OrganizePdfPage() {
   const [files, setFiles] = useState<File[]>([]);
-  const [opened, setOpened] = useState<Opened | null>(null);
+  const file = files[0];
+  const { doc, error, opening } = usePdfPreview(file);
+  const [arrangedDoc, setArrangedDoc] = useState<PDFDocumentProxy | null>(null);
   // Every arrangement so far, newest last, so Undo is just dropping one.
   const [history, setHistory] = useState<ArrangedPage[][]>([]);
   const [rangeToDelete, setRangeToDelete] = useState("");
   const [rangeError, setRangeError] = useState<string | null>(null);
 
-  const file = files[0];
-  const current = file && opened?.file === file ? opened : null;
-  const doc = current && "doc" in current ? current.doc : null;
   const pages = history.at(-1) ?? [];
 
-  useEffect(() => {
-    if (!file) return;
-    let cancelled = false;
-    let openedDoc: PDFDocumentProxy | null = null;
-    openPdfForPreview(file).then(
-      (loaded) => {
-        openedDoc = loaded;
-        if (cancelled) {
-          loaded.destroy();
-          return;
-        }
-        setHistory([originalArrangement(loaded.numPages)]);
-        setRangeError(null);
-        setOpened({ file, doc: loaded });
-      },
-      (err) => {
-        if (cancelled) return;
-        const locked = err instanceof Error && err.name === "PasswordException";
-        setOpened({
-          file,
-          error: locked
-            ? "This PDF is password-protected. Use Unlock PDF first, then come back."
-            : "Couldn't open this PDF. If it's damaged, try Repair PDF first.",
-        });
-      },
-    );
-    return () => {
-      cancelled = true;
-      openedDoc?.destroy();
-    };
-  }, [file]);
+  // A new document starts with its pages as they are.
+  if (doc && doc !== arrangedDoc) {
+    setArrangedDoc(doc);
+    setHistory([originalArrangement(doc.numPages)]);
+    setRangeError(null);
+  }
 
   function deleteRange(e: FormEvent) {
     e.preventDefault();
@@ -89,12 +62,7 @@ export default function OrganizePdfPage() {
     >
       <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
 
-      {file && !current && <p className="mt-6 text-sm text-neutral-500">Opening your PDF…</p>}
-      {current && "error" in current && (
-        <p role="alert" className="mt-6 text-sm text-red-700 dark:text-red-300">
-          {current.error}
-        </p>
-      )}
+      <PreviewStatus opening={opening} error={error} />
 
       {doc && (
         <>
@@ -137,7 +105,7 @@ export default function OrganizePdfPage() {
 
           <div className="mx-auto mt-8 max-w-2xl">
             <ProcessFlow
-              key={`${order}/${rotations}`} // A new arrangement makes the last result out of date.
+              inputs={`${order}/${rotations}`}
               tool="organize-pdf"
               files={files}
               canRun={!isUnchanged(pages, doc.numPages)}

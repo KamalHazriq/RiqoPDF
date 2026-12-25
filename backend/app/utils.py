@@ -67,7 +67,7 @@ def require_extension(filename: str | None, allowed: tuple[str, ...]) -> None:
 
 def parse_page_sequence(pages_spec: str, page_count: int) -> list[int]:
     """Parse a 1-based spec like '3,1,5-7' into 0-based indices, keeping the
-    order given and any repeats."""
+    order given and any repeats. '5-' runs to the last page."""
     sequence: list[int] = []
     for part in pages_spec.split(","):
         part = part.strip()
@@ -76,7 +76,7 @@ def parse_page_sequence(pages_spec: str, page_count: int) -> list[int]:
         first, dash, last = part.partition("-")
         try:
             start = int(first)
-            end = int(last) if dash else start
+            end = start if not dash else int(last) if last.strip() else page_count
         except ValueError:
             raise HTTPException(400, f'"{part}" isn\'t a page number or range. Use a format like 1,3,5-7.') from None
         # Check the ends before expanding, so a huge range costs nothing.

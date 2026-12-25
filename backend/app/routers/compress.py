@@ -1,12 +1,14 @@
+import math
 import shutil
 import subprocess
+from pathlib import Path
 
 import fitz  # PyMuPDF
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from ..storage import delete_job_dir, new_job_dir
+from ..storage import cleaned_up_on_failure, delete_job_dir, new_job_dir
 from ..utils import require_pdf, save_pdf
 
 router = APIRouter()
@@ -45,8 +47,9 @@ def compress_with_ghostscript(src: str, out: str, level: str) -> bool:
     return result.returncode == 0
 
 
-def recompress_image(doc: fitz.Document, xref: int, dpi_target: int, jpeg_quality: int) -> None:
-    """Swap one image for a smaller JPEG, in place, when that actually saves space."""
+def recompress_image(doc: fitz.Document, xref: int, shown_width: float, dpi_target: int, jpeg_quality: int) -> None:
+    """Swap one image for a smaller JPEG, in place, when that actually saves
+    space. `shown_width` is the widest it appears on any page, in points."""
     # Stencil masks and colour-key masks depend on exact sample values, which
     # JPEG doesn't preserve.
     if doc.xref_get_key(xref, "ImageMask")[1] == "true" or doc.xref_get_key(xref, "Mask")[0] == "array":
@@ -61,8 +64,8 @@ def recompress_image(doc: fitz.Document, xref: int, dpi_target: int, jpeg_qualit
         pix = fitz.Pixmap(fitz.csRGB, pix)
     if pix.alpha:
         pix = fitz.Pixmap(pix, 0)
-    scale = min(1.0, dpi_target / 150)
-    if scale < 1.0:
+    scale = dpi_target * shown_width / 72 / pix.width
+    if scale < 0.9:
         pix = fitz.Pixmap(pix, max(1, int(pix.width * scale)), max(1, int(pix.height * scale)), None)
 
     jpeg = pix.tobytes("jpeg", jpg_quality=jpeg_quality)
@@ -84,43 +87,65 @@ def recompress_image(doc: fitz.Document, xref: int, dpi_target: int, jpeg_qualit
         doc.xref_set_key(xref, key, value)
 
 
-def compress_with_pymupdf_params(src: str, out: str, dpi_target: int, jpeg_quality: int) -> None:
-    doc = fitz.open(src)
-    xrefs = {img[0] for page in doc for img in page.get_images(full=True)}
-    for xref in xrefs:
-        recompress_image(doc, xref, dpi_target, jpeg_quality)
-    doc.save(out, garbage=4, deflate=True, clean=True)
-    doc.close()
+def shown_widths(doc: fitz.Document) -> dict[int, float]:
+    """Each image's xref and the widest it's shown, in points."""
+    widths: dict[int, float] = {}
+    for page in doc:
+        for info in page.get_image_info(xrefs=True):
+            a, b, *_ = info["transform"]  # The bbox would be wrong for turned images.
+            widths[info["xref"]] = max(widths.get(info["xref"], 0), math.hypot(a, b))
+    widths.pop(0, None)  # Inline images have no xref.
+    return widths
 
 
-def compress_with_pymupdf(src: str, out: str, level: str) -> None:
-    dpi_target, jpeg_quality = LEVELS.get(level, LEVELS["recommended"])
-    compress_with_pymupdf_params(src, out, dpi_target, jpeg_quality)
+def shrink_images(src: str, out: str, dpi: int, quality: int) -> None:
+    with fitz.open(src) as doc:
+        for xref, width in shown_widths(doc).items():
+            recompress_image(doc, xref, width, dpi, quality)
+        doc.save(out, garbage=4, deflate=True, clean=True, use_objstms=True)
 
 
-# (dpi, jpeg quality) steps from best-quality to most-aggressive, used to search
-# for a "custom size" target. Ghostscript's 3 presets aren't granular enough for
-# this, so custom-size mode always uses the PyMuPDF path.
+def compress_to_level(src: Path, out: Path, level: str) -> None:
+    """Run both methods and keep the smaller file: Ghostscript wins on bloated
+    fonts and drawings, shrinking the images on photos."""
+    attempts = [src]
+    ghostscript, shrunk = src.with_name("ghostscript.pdf"), src.with_name("shrunk.pdf")
+    if not has_form_fields(src) and compress_with_ghostscript(str(src), str(ghostscript), level):
+        attempts.append(ghostscript)
+    shrink_images(str(src), str(shrunk), *LEVELS[level])
+    attempts.append(shrunk)
+    # `src` comes first, so it's also what you get when nothing beats it.
+    shutil.copyfile(min(attempts, key=lambda path: path.stat().st_size), out)
+
+
+def has_form_fields(src: Path) -> bool:
+    """Ghostscript turns fillable fields into plain page content."""
+    with fitz.open(str(src)) as doc:
+        return bool(doc.is_form_pdf)
+
+
+# (dpi, jpeg quality), best quality first, searched for a "custom size" target.
 TARGET_SIZE_STEPS = [
-    (300, 90), (200, 80), (150, 70), (120, 60),
-    (100, 50), (90, 40), (72, 30), (72, 20), (50, 12),
-]
+    (300, 92), (300, 85), (250, 80), (220, 78), (200, 75), (175, 72), (150, 70), (135, 65),
+    (120, 60), (110, 55), (100, 50), (90, 40), (80, 35), (72, 30), (72, 20), (50, 12),
+]  # fmt: skip
 
 
-def compress_to_target(src: str, out: str, target_bytes: int, job_dir) -> None:
-    """Tries each step from best quality down until the result fits under
-    target_bytes; keeps the smallest attempt if none do."""
-    best_path = None
-    best_size = None
-    for i, (dpi, quality) in enumerate(TARGET_SIZE_STEPS):
-        attempt = job_dir / f"attempt_{i}.pdf"
-        compress_with_pymupdf_params(src, str(attempt), dpi, quality)
-        size = attempt.stat().st_size
-        if best_size is None or size < best_size:
-            best_path, best_size = attempt, size
-        if size <= target_bytes:
-            break
-    shutil.copyfile(best_path, out)
+def compress_to_target(src: Path, out: Path, target_bytes: int) -> None:
+    """The best quality that fits under target_bytes, or the smallest possible
+    file when nothing does. Halving the list each time keeps it to a few tries."""
+    if src.stat().st_size <= target_bytes:
+        shutil.copyfile(src, out)
+        return
+    low, high = 0, len(TARGET_SIZE_STEPS) - 1
+    while low < high:
+        middle = (low + high) // 2
+        shrink_images(str(src), str(out), *TARGET_SIZE_STEPS[middle])
+        if out.stat().st_size <= target_bytes:
+            high = middle
+        else:
+            low = middle + 1
+    shrink_images(str(src), str(out), *TARGET_SIZE_STEPS[low])
 
 
 @router.post("/compress-pdf")
@@ -140,16 +165,11 @@ def compress_pdf(
     out_path = job_dir / "compressed.pdf"
     save_pdf(file, src)
 
-    try:
+    with cleaned_up_on_failure(job_dir, "compress PDF"):
         if level == "custom":
-            compress_to_target(str(src), str(out_path), target_size_kb * 1024, job_dir)
+            compress_to_target(src, out_path, target_size_kb * 1024)
         else:
-            ok = compress_with_ghostscript(str(src), str(out_path), level)
-            if not ok:
-                compress_with_pymupdf(str(src), str(out_path), level)
-    except Exception as exc:
-        delete_job_dir(job_dir)
-        raise HTTPException(400, f"Could not compress PDF: {exc}") from exc
+            compress_to_level(src, out_path, level)
 
     # Re-encoding an already-compact PDF can make it bigger. Hand back the
     # original in that case instead of a "compressed" file that grew.

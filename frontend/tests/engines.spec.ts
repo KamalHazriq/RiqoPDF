@@ -1,16 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { PDFDocument, PDFName } from "pdf-lib";
-import { clientEngines } from "../lib/client-tools";
 import { outputFilename } from "../lib/filenames";
 import { inspectPdf } from "../lib/pdf-inspect";
 import { fingerprint, receiptText } from "../lib/receipt";
 import { toolWarnings } from "../lib/tool-warnings";
-import { SECRET, allStreams, countPageObjects, drawn, formData, pageWidths, samplePdf, signedPdf, toFile } from "./helpers";
-
-async function run(tool: string, fields: Parameters<typeof formData>[0]): Promise<ArrayBuffer> {
-  const res = await clientEngines[tool](formData(fields));
-  return res!.arrayBuffer();
-}
+import { SECRET, allStreams, countPageObjects, drawn, pageWidths, run, samplePdf, signedPdf, toFile } from "./helpers";
 
 test.describe("pages that are left out", () => {
   test("sample really contains the secret", async () => {
@@ -87,12 +81,6 @@ test("watermarks stay on the page at every position and rotation, however long",
   }
 });
 
-test("a watermark the built-in font can't draw gets a clear message", async () => {
-  await expect(
-    run("watermark", { file: toFile(await samplePdf()), watermark_type: "text", text: "机密", opacity: "1" }),
-  ).rejects.toThrow(/Latin letters/);
-});
-
 test("inspection finds forms, signatures and fonts that aren't embedded", async () => {
   expect(await inspectPdf(toFile(await samplePdf()))).toEqual({
     encrypted: false, signed: false, hasFormFields: true, missingFonts: [],
@@ -110,7 +98,9 @@ test("warnings match what each tool changes", () => {
   const facts = { encrypted: false, signed: false, hasFormFields: true, missingFonts: ["Garamond"] };
   expect(toolWarnings("rotate-pdf", [facts])).toEqual([]);
   expect(toolWarnings("merge-pdf", [facts])).toHaveLength(1);
-  expect(toolWarnings("compress-pdf", [facts])).toHaveLength(2);
+  // Compressing keeps form fields; PDF/A can't.
+  expect(toolWarnings("compress-pdf", [facts])).toHaveLength(1);
+  expect(toolWarnings("pdf-to-pdfa", [facts])).toHaveLength(2);
   expect(toolWarnings("rotate-pdf", [{ ...facts, signed: true }])[0]).toContain("digitally signed");
   expect(toolWarnings("unlock-pdf", [{ ...facts, encrypted: true }])).toEqual([]);
 });

@@ -1,67 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ArrowLeft, ArrowRight, Copy, RotateCw, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { renderPageImage } from "@/lib/pdf-thumbnail";
+import { PageGrid, PagePreview } from "@/components/page-preview";
 import { duplicatePageAt, movePage, turnPageAt, type ArrangedPage } from "@/lib/page-arrangement";
 
-/** Twice the tile's display size, so previews stay sharp on high-density screens. */
-const PREVIEW_PIXELS = 360;
-
-type PreviewCache = Map<number, Promise<string>>;
-
-function PagePreview({ doc, page, cache }: { doc: PDFDocumentProxy; page: ArrangedPage; cache: PreviewCache }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
-
-  // Render only when the tile is near the screen, so long documents open fast.
-  useEffect(() => {
-    if (!frame.current) return;
-    let cancelled = false;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        observer.disconnect();
-        let preview = cache.get(page.source);
-        if (!preview) {
-          preview = renderPageImage(doc, page.source + 1, PREVIEW_PIXELS);
-          cache.set(page.source, preview);
-        }
-        preview.then(
-          (result) => !cancelled && setUrl(result),
-          () => {}, // No preview for this page; its number still identifies it.
-        );
-      },
-      { rootMargin: "300px" },
-    );
-    observer.observe(frame.current);
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
-  }, [doc, page.source, cache]);
-
-  return (
-    <div ref={frame} className="flex aspect-square items-center justify-center p-3">
-      {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          style={{ transform: `rotate(${page.turn}deg)` }}
-          className="max-h-full max-w-full border border-neutral-200 bg-white transition-transform motion-reduce:transition-none dark:border-neutral-700"
-        />
-      ) : (
-        <div className="h-full w-3/4 animate-pulse rounded bg-neutral-200 motion-reduce:animate-none dark:bg-neutral-800" />
-      )}
-    </div>
-  );
-}
-
-function TileButton({
+export function TileButton({
   label,
   onClick,
   disabled,
@@ -94,7 +40,6 @@ interface PageOrganizerProps {
 
 /** Page previews in a grid: drag a tile to reorder, or use its buttons. */
 export function PageOrganizer({ doc, pages, onChange }: PageOrganizerProps) {
-  const [previews] = useState<PreviewCache>(() => new Map());
   const [draggedId, setDraggedId] = useState<number | null>(null);
   const [targetId, setTargetId] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -116,7 +61,7 @@ export function PageOrganizer({ doc, pages, onChange }: PageOrganizerProps) {
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
-      <ol className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <PageGrid>
         {pages.map((page, i) => {
           const name = `page ${page.source + 1}`;
           return (
@@ -147,7 +92,7 @@ export function PageOrganizer({ doc, pages, onChange }: PageOrganizerProps) {
                 targetId === page.id && draggedId !== page.id && "border-primary ring-2 ring-primary/40 dark:border-primary",
               )}
             >
-              <PagePreview doc={doc} page={page} cache={previews} />
+              <PagePreview doc={doc} page={page.source} turn={page.turn} />
               <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">Page {page.source + 1}</p>
               <div className="flex justify-center px-1 pt-1 pb-2">
                 <TileButton label={`Move ${name} earlier`} disabled={i === 0} onClick={() => move(i, i - 1)}>
@@ -188,7 +133,7 @@ export function PageOrganizer({ doc, pages, onChange }: PageOrganizerProps) {
             </li>
           );
         })}
-      </ol>
+      </PageGrid>
     </>
   );
 }

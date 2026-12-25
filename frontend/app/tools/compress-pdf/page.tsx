@@ -29,11 +29,11 @@ export default function CompressPdfPage() {
 
   const targetSizeKb = Math.round((parseFloat(targetValue) || 0) * UNITS[targetUnit]);
   const isCustom = level === "custom";
-  const canRun = files.length === 1 && (!isCustom || targetSizeKb > 0);
+  const canRun = files.length > 0 && (!isCustom || targetSizeKb > 0);
 
   return (
     <ToolPageShell title="Compress PDF" description="Reduce file size while keeping the document usable.">
-      <Uploader accept="application/pdf" files={files} onFilesChange={setFiles} label="Drag & drop a PDF, or click to upload" />
+      <Uploader accept="application/pdf" multiple files={files} onFilesChange={setFiles} label="Drag & drop PDFs, or click to upload" />
 
       <div className="mt-6 flex flex-col gap-2">
         {LEVELS.map((l) => (
@@ -43,16 +43,19 @@ export default function CompressPdfPage() {
           >
             <span>
               <span className="font-medium">{l.label}</span>
-              <span className="ml-2 text-neutral-400">{l.hint}</span>
+              <span className="ml-2 text-neutral-600 dark:text-neutral-400">{l.hint}</span>
             </span>
-            <input type="radio" className="accent-primary" checked={level === l.value} onChange={() => setLevel(l.value)} />
+            <input type="radio" name="level" className="accent-primary" checked={level === l.value} onChange={() => setLevel(l.value)} />
           </label>
         ))}
 
         {isCustom && (
-          <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary-tint px-4 py-3 text-sm">
-            <span className="text-neutral-600 dark:text-neutral-300">Target size:</span>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary-tint px-4 py-3 text-sm">
+            <label htmlFor="target-size" className="text-neutral-600 dark:text-neutral-300">
+              Target size{files.length > 1 && " for each file"}:
+            </label>
             <input
+              id="target-size"
               type="number"
               min="0"
               step="0.1"
@@ -61,6 +64,7 @@ export default function CompressPdfPage() {
               className="w-20 rounded border border-neutral-200 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
             />
             <select
+              aria-label="Unit"
               value={targetUnit}
               onChange={(e) => setTargetUnit(e.target.value as keyof typeof UNITS)}
               className="rounded border border-neutral-200 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
@@ -68,8 +72,8 @@ export default function CompressPdfPage() {
               <option value="KB">KB</option>
               <option value="MB">MB</option>
             </select>
-            <span className="text-xs text-neutral-400">
-              We&apos;ll try progressively stronger compression until it fits, or get as close as possible.
+            <span className="text-xs text-neutral-500 dark:text-neutral-400">
+              You get the best quality that fits, or the smallest file possible if nothing does.
             </span>
           </div>
         )}
@@ -77,14 +81,16 @@ export default function CompressPdfPage() {
 
       <div className="mt-6">
         <ProcessFlow
+          inputs={`${level}/${isCustom && targetSizeKb}`}
           tool="compress-pdf"
+          batch
           files={files}
           canRun={canRun}
           fallbackFilename="compressed.pdf"
           runLabel="Compress PDF"
-          run={() => {
+          run={(file) => {
             const formData = new FormData();
-            formData.append("file", files[0]);
+            formData.append("file", file);
             formData.append("level", level);
             if (isCustom) formData.append("target_size_kb", String(targetSizeKb));
             return callTool("compress-pdf", formData);
@@ -97,7 +103,7 @@ export default function CompressPdfPage() {
             if (!original || !compressed) return null;
             return (
               <div className="flex flex-col items-center gap-1">
-                <p className="text-sm text-neutral-500">
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
                   {compressed < original
                     ? `${formatBytes(original)} → ${formatBytes(compressed)} (${reduction}% smaller)`
                     : `Already compact at ${formatBytes(original)}, so this is your original, unchanged.`}

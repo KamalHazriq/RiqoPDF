@@ -2,21 +2,32 @@
 
 A free, privacy-first PDF toolkit — "One place for every PDF task." See
 `PROJECT_PROMPT.md` for the full product spec and `ARCHITECTURE.md` for the
-system design. This repo currently implements:
+system design.
 
-- **Phase 1:** Merge (drag to reorder files before combining), Split,
-  Compress (3 presets, plus a custom target-size mode that iteratively
-  compresses until the file fits), Rotate, Organize (page previews: drag to
-  reorder, rotate, duplicate, or delete), JPG→PDF, and PDF→JPG.
-- **Phase 2:** Word/Excel/PowerPoint→PDF, PDF→Word/Excel/PowerPoint,
-  PDF→HTML, PDF→Markdown.
-- **Phase 3:** Watermark, Sign PDF, Redact PDF, PDF Forms, and a full
-  visual **Edit PDF** (add text, highlights, rectangles, and images by
-  clicking/dragging on the page — runs entirely in the browser).
-- **Extras:** Protect PDF (AES-256), Unlock PDF, Crop PDF, Page Numbers.
-- **OCR PDF:** scanned/image PDF → searchable PDF via Tesseract (English,
-  Malay, Chinese, Japanese), run through `ocrmypdf`. CPU-only by design —
-  see `SESSION_NOTES.md` for why a GPU OCR model wasn't used instead.
+## Tools
+
+29 tools work today. **13 run entirely in your browser**, so those files never
+leave your device (marked ●).
+
+- **Organize:** Merge ●, Split ● (by page, range, count, or file size),
+  Organize ● (drag to reorder, rotate, duplicate, delete), Rotate ●, Crop ●
+  (drag a box), Page Numbers ●.
+- **Optimize:** Compress (presets, or an exact target size), Repair, PDF/A.
+- **Convert from PDF:** Word, Excel, PowerPoint, JPG/PNG, HTML, Markdown.
+  Tables stay tables and text stays editable. Scanned pages are read with OCR
+  automatically.
+- **Convert to PDF:** Word, Excel, PowerPoint, OpenDocument, RTF, text, CSV, and
+  images ●. **Scan to PDF ●** flattens a phone photo of paper and removes the
+  shadows.
+- **Edit:** Edit PDF ● (text in any script, drawing, shapes, highlights,
+  pictures, undo), Watermark ●, Redact, PDF Forms ● (fill in, or make a PDF
+  fillable), Sign ● (draw, type, or upload), Compare ● (text changes, or pages
+  laid over each other).
+- **Security:** Protect (AES-256), Unlock.
+- **OCR PDF:** 17 languages, CPU only.
+
+Most tools take many files at once and return a ZIP. Tools that place things on
+a page show the page, and what you see is what's saved.
 
 Every tool also:
 
@@ -30,10 +41,6 @@ Every tool also:
 
 Sign PDF places a picture of a signature. It's for low-stakes paperwork, not a
 certified or qualified electronic signature.
-
-PDF→PowerPoint rebuilds real, editable text boxes and preserves embedded
-images at their original positions instead of flattening each page into
-one picture per slide.
 
 No database, no accounts — every request is upload → process → download,
 with uploaded files deleted immediately after processing (and swept after
@@ -58,8 +65,9 @@ otherwise it falls back to a PyMuPDF-based re-save with image downsampling.
 Word/Excel/PowerPoint→PDF and PDF→HTML require LibreOffice
 (`libreoffice-writer`, `libreoffice-calc`, `libreoffice-impress`) on PATH
 as `soffice`; the reverse conversions (PDF→Word/Excel/PowerPoint,
-PDF→Markdown) don't need it. OCR PDF requires `tesseract-ocr` (plus the
-`eng`/`msa`/`chi-sim`/`jpn` language packs) and `qpdf` on PATH — see
+PDF→Markdown) don't need it. OCR PDF requires `tesseract-ocr` with
+its language packs, and `qpdf`, on PATH. Office conversions need the fonts too:
+without them, layouts shift and Chinese or Japanese text disappears. See
 `backend/Dockerfile` for exact package names.
 
 **Tests** (backend):
@@ -70,12 +78,13 @@ pip install -r requirements-dev.txt
 pytest tests/ -v
 ```
 
-`test_routes.py` exercises all 25 tool routes against real generated fixture files (PDFs,
+`test_routes.py` exercises the tool routes against real generated fixture files (PDFs,
 docx/xlsx/pptx, images) via FastAPI's in-process `TestClient` — no server
 needs to be running. Requires the same system binaries as local dev
 (LibreOffice, Ghostscript, Tesseract, qpdf) for full coverage.
 `test_output_contents.py` opens the results and checks what's inside: redacted
 text and deleted pages are really gone, images survive compression, and so on.
+`test_conversions.py` does the same for the format converters.
 
 **Tests** (frontend):
 
@@ -85,8 +94,8 @@ npx playwright install chromium
 npx playwright test
 ```
 
-Checks the browser-side engines on real PDFs, then runs Organize PDF from
-upload to download in Chromium. The backend isn't needed.
+Checks the browser-side engines on real PDFs, then drives the tool pages in
+Chromium from upload to download. The backend isn't needed.
 
 CI (`.github/workflows/ci.yml`) runs these plus lint, type-check, the production
 build, and dependency audits on every pull request; Dependabot opens weekly
@@ -114,13 +123,9 @@ Pushing to `master` auto-deploys a static build to GitHub Pages via
 
 **https://kamalhazriq.github.io/RiqoPDF/**
 
-The site is live. On it there is no backend, so tools marked **“In your
-browser”** run entirely on your device via pdf-lib: Merge, Split, Rotate, Organize,
-JPG→PDF, Crop, Page Numbers, Edit PDF, and text Watermark. Files never leave
-your machine for those tools. Backend-dependent tools (compression, office
-conversion, OCR PDF, etc.) show a notice pointing to the Docker setup below —
-see `DEPLOY.md` to host the backend too and light up all remaining tools on
-the live site.
+Tools marked **“In your browser”** run entirely on your device. The rest use the
+backend that `NEXT_PUBLIC_API_BASE` points to; without one, they show a notice
+pointing to the Docker setup below. See `DEPLOY.md` to host the backend.
 
 ## Docker Compose
 
@@ -132,7 +137,6 @@ Frontend on http://localhost:3000, backend on http://localhost:8000.
 
 ## Roadmap
 
-See "Development Roadmap" in `ARCHITECTURE.md` for Phase 4 (AI features —
-summarizer, translate, chat-with-PDF — OCR shipped ahead of schedule via
-Tesseract), the last non-AI "coming soon" tools (Compare PDF, PDF/A), and
-technical debt in `SESSION_NOTES.md`.
+Only the AI tools (summarize, translate) are left, and they need a language
+model key. See "Development Roadmap" in `ARCHITECTURE.md`, and technical debt in
+`SESSION_NOTES.md`.

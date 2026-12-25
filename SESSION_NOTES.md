@@ -5,6 +5,58 @@ pick up next. Newest session first.
 
 ---
 
+## Session 8 — 2026-12-24 · Every tool against iLovePDF
+
+The owner asked for every feature to be as good as iLovePDF or better. Ran each
+tool on realistic documents (a report with tables and a chart, an invoice, a
+scan, phone photos) and compared input with output by eye.
+
+### Fixed: live bugs
+- **Office → PDF lost Chinese and Japanese text and changed fonts.** The server
+  image had no fonts at all. `backend/Dockerfile` now installs them.
+- **Redacted text could survive in `/ActualText`**, the hidden copy some PDFs
+  keep for screen readers. Redaction now clears it and checks for it.
+
+### Changed
+- **Conversions** rebuild tables, headings, lists, colors, links, and pictures.
+  Excel gets real numbers and dates. Scanned pages are read with OCR first.
+- **Placing things happens on the page.** Sign, Edit, Redact, Crop, and Forms
+  share `page-stage.tsx`, `annotation-layer.tsx`, and `placed-box.tsx`. Watermark
+  and Page Numbers have a live preview made by the same code that saves the file.
+- **Text in any script** works in Edit, Sign, Watermark, and Page Numbers: what
+  the built-in PDF fonts can't draw is saved as a sharp picture (`stamps.ts`).
+- **Many files at once** (`batch.ts`), one at a time so the free server copes.
+  It waits when the rate limit says so. One bad file doesn't stop the rest.
+- **New tools:** Compare (`compare.ts`), Scan to PDF (`scan.ts`), PDF/A.
+- Split by range, count, or size. OCR in 17 languages. More office file types.
+- FastAPI's own telemetry hooks are switched off in `main.py`. They sent nothing
+  by default, but a server variable could have turned them on.
+
+### Decisions
+- **Compare works on text or on pixels, not both at once.** A moved paragraph
+  makes every pixel below it differ, so the text view is the default and the
+  overlay is for scans and drawings.
+- **PDF/A drops form fields**, because Ghostscript draws them onto the page. The
+  tool says so before it runs.
+- **PyMuPDF stays below 2.0**, which pulls in an AI layout package.
+
+### Left out
+- **AI Summarizer and Translate** need a paid language model key.
+- **A web address to PDF** needs a browser on the server fetching any address
+  a visitor types. Risky, and too heavy for the free plan.
+- **Changing text that's already in a PDF.** Text can be covered and retyped.
+- **Sending a file to others to sign.** It needs stored files (see Session 7).
+
+### Known limits
+- Merge and Split leave form fields uneditable. Organize only does when pages
+  are deleted or repeated.
+- Compare reads words in the order the PDF stores them, so two files made by
+  different programs can show more changes than there are.
+- Scan finds the paper best on a darker, plain surface. The corners can be
+  dragged.
+
+---
+
 ## Session 7 — 2026-12-24 · Gap check against an "iLovePDF Premium replacement" prompt
 
 Compared the app with a build-from-scratch prompt for a local iLovePDF Premium
