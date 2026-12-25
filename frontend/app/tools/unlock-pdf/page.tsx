@@ -11,13 +11,18 @@ export default function UnlockPdfPage() {
     <ConvertTool
       tool="unlock-pdf"
       title="Unlock PDF"
-      description="Remove the password from PDFs you own. You'll need the current password."
+      description="Remove the password from PDFs you own. The file and the password stay on your device."
       runLabel="Unlock PDF"
       fallbackFilename="unlocked.pdf"
       fields={{ password }}
-      ready={password.length > 0}
     >
-      <PasswordField label="Current password" value={password} onChange={setPassword} autoComplete="off" />
+      <PasswordField
+        label="Current password"
+        value={password}
+        onChange={setPassword}
+        autoComplete="off"
+        hint="Leave this empty if the PDF opens without a password but won't let you print or copy."
+      />
     </ConvertTool>
   );
 }

@@ -50,15 +50,25 @@ def _is_scan(page: fitz.Page) -> bool:
     return covered > 0.5 * page.rect.get_area()
 
 
+INVISIBLE = 3  # PDF text rendering mode
+
+
+def _is_read_scan(page: fitz.Page) -> bool:
+    """A scan that someone, or our own site, has already made searchable."""
+    kinds = {span["type"] for span in page.get_texttrace()}
+    return kinds == {INVISIBLE}
+
+
 def read_scans(src: Path, languages: str) -> tuple[Path, int]:
     """Give scanned pages a text layer so they can be converted like any other.
-    Returns the file to use and how many pages had to be read. Files without
-    scanned pages come back untouched, at no cost."""
+    Returns the file to use and how many of its pages are scans. Files whose
+    pages all have text come back untouched."""
     codes = parse_languages(languages)
     with fitz.open(str(src)) as doc:
-        scanned = sum(_is_scan(page) for page in doc)
-    if not scanned:
-        return src, 0
+        unread = sum(_is_scan(page) for page in doc)
+        already_read = sum(_is_read_scan(page) for page in doc)
+    if not unread:
+        return src, already_read
     out = src.with_name("with-text.pdf")
     add_text_layer(src, out, codes)
-    return out, scanned
+    return out, unread + already_read

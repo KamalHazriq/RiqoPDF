@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import { ToolCard } from "@/components/tool-card";
+import { InstallButton } from "@/components/offline-support";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CATEGORIES } from "@/lib/tools-catalog";
 
@@ -30,6 +31,7 @@ export default function Home() {
           process files entirely on your device; the rest use a server that deletes everything
           after processing.
         </p>
+        <InstallButton />
       </section>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-24">

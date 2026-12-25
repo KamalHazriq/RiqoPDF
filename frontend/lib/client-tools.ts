@@ -370,7 +370,51 @@ const pdfForms: Engine = async (fd) => {
   return fileResponse(await doc.save(), "form.pdf");
 };
 
+// These bring big libraries along, so they load when they're used.
+
+const pdfToJpg: Engine = async (fd) => {
+  const { pagesToImages, picturesInside } = await import("./pdf-to-images");
+  const file = fd.get("file") as File;
+  const doc = await loadPdf(file);
+  const spec = text(fd, "pages").trim();
+  const pages = spec ? parsePageIndices(spec, doc.getPageCount()) : doc.getPageIndices();
+  const inside = text(fd, "mode") === "images";
+  const pictures = inside
+    ? await picturesInside(doc, pages)
+    : await pagesToImages(file, pages, number(fd, "dpi", 150), text(fd, "image_format") === "png" ? "png" : "jpg");
+  if (!pictures.length) {
+    throw new ApiError("There are no pictures inside this PDF. Try saving its pages as images instead.");
+  }
+  if (pictures.length === 1) return fileResponse(pictures[0].blob, pictures[0].name);
+  const zip = new JSZip();
+  for (const { name, blob } of pictures) zip.file(name, blob);
+  return fileResponse(await zip.generateAsync({ type: "blob" }), inside ? "images.zip" : "pages.zip");
+};
+
+const addPassword: Engine = async (fd) => {
+  const { lockPdf } = await import("./encryption");
+  return fileResponse(await lockPdf(fd.get("file") as File, text(fd, "password")), "protected.pdf");
+};
+
+const removePassword: Engine = async (fd) => {
+  const { unlockPdf } = await import("./encryption");
+  return fileResponse(await unlockPdf(fd.get("file") as File, text(fd, "password")), "unlocked.pdf");
+};
+
+const ocrPdf: Engine = async (fd) => {
+  const { addTextLayer } = await import("./ocr");
+  const file = fd.get("file") as File;
+  await loadPdf(file); // Says what's wrong if the file can't be opened.
+  const result = await addTextLayer(file, text(fd, "language", "eng").split("+"), text(fd, "straighten") === "true");
+  if (!result) throw new ApiError("Every page of this PDF already has text you can search and copy.");
+  return fileResponse(result.bytes, "searchable.pdf", { "x-scanned-pages": String(result.pagesRead) });
+};
+
 export const clientEngines: Record<string, Engine> = {
+  "ocr-pdf": ocrPdf,
+  "pdf-to-jpg": pdfToJpg,
+  "protect-pdf": addPassword,
+  "unlock-pdf": removePassword,
   "merge-pdf": mergePdf,
   "split-pdf": splitPdf,
   "rotate-pdf": rotatePdf,

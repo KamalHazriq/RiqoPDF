@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { ViewBox } from "./page-geometry";
+import { VENDOR } from "./vendor";
 
 let workerConfigured = false;
 
@@ -16,9 +17,16 @@ export async function loadPdfjs() {
 }
 
 /** Open a PDF for previews. Call `destroy()` on the result when done with it. */
-export async function openPdfForPreview(file: File): Promise<PDFDocumentProxy> {
+export async function openPdfForPreview(file: File, password?: string): Promise<PDFDocumentProxy> {
   const pdfjsLib = await loadPdfjs();
-  return pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  return pdfjsLib.getDocument({
+    data: await file.arrayBuffer(),
+    password,
+    // For PDFs that don't include the fonts or character tables they use.
+    cMapUrl: `${VENDOR}/pdfjs/cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${VENDOR}/pdfjs/standard_fonts/`,
+  }).promise;
 }
 
 /** Render one page (1-based) to a data URL whose longest side is `maxSize` pixels. */

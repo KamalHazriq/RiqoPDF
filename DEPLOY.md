@@ -1,7 +1,7 @@
 # Deploying the backend
 
 The frontend is already live on GitHub Pages, but Pages only serves static
-files — it can't run the FastAPI backend, so 16 of the 29 tools (anything
+files — it can't run the FastAPI backend, so 12 of the 29 tools (anything
 needing Ghostscript, LibreOffice, or server-side PyMuPDF processing) show a
 "backend not reachable" message there. Deploying the backend anywhere that
 runs Docker fixes that. Below are the two free options; either works, `render.yaml`

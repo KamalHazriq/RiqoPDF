@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Reorder } from "framer-motion";
 import { ArrowDown, ArrowUp, FileText, GripVertical, UploadCloud, X } from "lucide-react";
+import { takeHandedOff } from "@/lib/handoff";
 import { cn } from "@/lib/utils";
 import { getPdfThumbnail } from "@/lib/pdf-thumbnail";
 
@@ -95,14 +96,21 @@ export function Uploader({
   const [dragActive, setDragActive] = useState(false);
   const [refused, setRefused] = useState(0);
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
+  function addFiles(list: ArrayLike<File> | null) {
+    if (!list?.length) return;
     // A dropped file skips the picker's own filter, so check it here.
     const incoming = Array.from(list).filter((file) => accepts(accept, file));
     setRefused(list.length - incoming.length);
     if (!incoming.length) return;
     onFilesChange(multiple ? [...files, ...incoming] : incoming.slice(0, 1));
   }
+
+  // The result of another tool, if that's where the user came from.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the files wait outside React
+    addFiles(takeHandedOff());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();

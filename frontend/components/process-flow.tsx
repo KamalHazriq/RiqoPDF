@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, Download, Loader2, XCircle } from "lucide-react";
+import { ContinueWith } from "@/components/continue-with";
 import { FileChecks } from "@/components/file-checks";
 import { ResultReceipt } from "@/components/result-receipt";
 import { Button } from "@/components/ui/button";
-import { downloadBlob } from "@/lib/api";
+import { downloadBlob, wakeServer } from "@/lib/api";
 import { runEach, zipResults, type Failure, type Result } from "@/lib/batch";
+import { reportProgress, useProgress } from "@/lib/progress";
 import { getTool } from "@/lib/tools-catalog";
 
 type Stage = "idle" | "processing" | "done" | "error";
@@ -47,6 +49,14 @@ export function ProcessFlow({
   const [done, setDone] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [failures, setFailures] = useState<Failure[]>([]);
+  const progress = useProgress();
+  const usesServer = !getTool(tool)?.local;
+  const hasFiles = files.length > 0;
+
+  // The server takes a while to start, so ask it to before it's needed.
+  useEffect(() => {
+    if (usesServer) wakeServer();
+  }, [usesServer, hasFiles]);
 
   // A finished or failed run belongs to the files and settings it ran with.
   // Once those change, go back to the start instead of offering the old download.
@@ -58,6 +68,7 @@ export function ProcessFlow({
     setStage("processing");
     setDone(0);
     const outcome = await runEach(queue, run, fallbackFilename, setDone);
+    reportProgress("");
     setResults(outcome.results);
     setFailures(outcome.failures);
     setStage(outcome.results.length ? "done" : "error");
@@ -88,6 +99,7 @@ export function ProcessFlow({
             <p className="text-sm text-neutral-500 dark:text-neutral-400">
               {queue.length > 1 ? `Processing file ${done + 1} of ${queue.length}…` : "Processing your file…"}
             </p>
+            {progress && <p className="text-xs text-neutral-500 dark:text-neutral-400">{progress}</p>}
             <div className="relative h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
               {queue.length > 1 ? (
                 <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${((done + 0.5) / queue.length) * 100}%` }} />
@@ -100,7 +112,7 @@ export function ProcessFlow({
                 />
               )}
             </div>
-            {!getTool(tool)?.local && <SlowStartNote key={done} />}
+            {usesServer && <SlowStartNote key={done} />}
           </motion.div>
         )}
 
@@ -117,6 +129,7 @@ export function ProcessFlow({
             ) : (
               <BatchResults tool={tool} results={results} failures={failures} renderResultInfo={renderResultInfo} />
             )}
+            <ContinueWith tool={tool} results={results} />
             <button
               type="button"
               onClick={() => setStage("idle")}

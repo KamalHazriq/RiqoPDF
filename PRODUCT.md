@@ -23,7 +23,7 @@ one-shot upload → process → download; nothing is stored permanently.
 
 Completely free where the category leader (iLovePDF) gates tools behind ads,
 paywalls, or accounts, and privacy-first where competitors upload files to servers
-by default: 13 of 29 tools run entirely in the browser (files never leave the
+by default: 17 of 29 tools run entirely in the browser (files never leave the
 device), and every backend-processed file is deleted immediately after the
 response (10-minute TTL sweeper as backstop). No database, no login, no tracking
 of document contents.
@@ -34,7 +34,7 @@ of document contents.
   Convert PDF, Edit PDF, PDF Security, Document Scanning, AI features
   (planned).
 - Per-tool page flow: upload → configure options → processing → preview/download.
-- Two execution paths per tool: client-side (pdf-lib/pdfjs-dist, badged "In your
+- Two execution paths per tool: client-side (pdf-lib/pdfjs-dist/qpdf/Tesseract, badged "In your
   browser") or backend (FastAPI + PyMuPDF/LibreOffice/Ghostscript, badged
   otherwise on the static-export deploy).
 - Deployed as: frontend static-exported to GitHub Pages
@@ -51,10 +51,10 @@ of document contents.
   to PDF, OCR).
 - No database, no accounts, no auth — upload/process/download only.
 - 100 MB upload cap; 30 requests a minute per IP.
-- OCR PDF is shipped, using Tesseract via `ocrmypdf` (not a GPU-dependent
-  VLM), specifically to stay deployable on Render's free, GPU-less tier —
+- OCR PDF runs in the browser with Tesseract (`tesseract.js`), in
   17 languages, including the original spec's (English, Malay, Chinese,
   Japanese).
+- Installable, and the browser tools work offline once installed.
 - Undecided: Phase 4 AI features (summarize/translate/chat) will need an LLM
   API key and are the natural point a database/auth gets introduced — not
   committed to yet.

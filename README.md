@@ -6,14 +6,14 @@ system design.
 
 ## Tools
 
-29 tools work today. **13 run entirely in your browser**, so those files never
+29 tools work today. **17 run entirely in your browser**, so those files never
 leave your device (marked ●).
 
 - **Organize:** Merge ●, Split ● (by page, range, count, or file size),
   Organize ● (drag to reorder, rotate, duplicate, delete), Rotate ●, Crop ●
   (drag a box), Page Numbers ●.
 - **Optimize:** Compress (presets, or an exact target size), Repair, PDF/A.
-- **Convert from PDF:** Word, Excel, PowerPoint, JPG/PNG, HTML, Markdown.
+- **Convert from PDF:** Word, Excel, PowerPoint, JPG/PNG ●, HTML, Markdown.
   Tables stay tables and text stays editable. Scanned pages are read with OCR
   automatically.
 - **Convert to PDF:** Word, Excel, PowerPoint, OpenDocument, RTF, text, CSV, and
@@ -23,8 +23,8 @@ leave your device (marked ●).
   pictures, undo), Watermark ●, Redact, PDF Forms ● (fill in, or make a PDF
   fillable), Sign ● (draw, type, or upload), Compare ● (text changes, or pages
   laid over each other).
-- **Security:** Protect (AES-256), Unlock.
-- **OCR PDF:** 17 languages, CPU only.
+- **Security:** Protect ● (AES-256), Unlock ●.
+- **OCR PDF ●:** 17 languages. Turns sideways pages upright.
 
 Most tools take many files at once and return a ZIP. Tools that place things on
 a page show the page, and what you see is what's saved.
@@ -34,10 +34,17 @@ Every tool also:
 - **Warns before it runs** if the file has something the tool would change:
   digital signatures, fillable fields, encryption, or fonts that aren't
   embedded. The check happens in the browser.
+- **Passes its result on.** "Continue with" opens the result in another tool,
+  without downloading and uploading it again.
 - **Never touches your original.** Results are named after it
   (`contract.pdf` → `contract-rotated.pdf`).
 - **Offers a receipt**: a text file with the SHA-256 of the originals and the
   result. It's made on your device and stored nowhere.
+
+The site can be installed (Chrome, Edge, or "Add to Home Screen" on a phone).
+An installed copy saves the whole site, about 8 MB, so the browser tools also work
+offline. OCR needs a connection the first time you use a language, because each one is a separate
+download.
 
 Sign PDF places a picture of a signature. It's for low-stakes paperwork, not a
 certified or qualified electronic signature.
@@ -97,6 +104,13 @@ npx playwright test
 Checks the browser-side engines on real PDFs, then drives the tool pages in
 Chromium from upload to download. The backend isn't needed.
 
+The offline support only exists in the static build, so it has its own run:
+
+```bash
+STATIC_EXPORT=1 NEXT_PUBLIC_BASE_PATH=/RiqoPDF npm run build
+npx playwright test -c playwright.offline.config.ts
+```
+
 CI (`.github/workflows/ci.yml`) runs these plus lint, type-check, the production
 build, and dependency audits on every pull request; Dependabot opens weekly
 update PRs.
@@ -112,6 +126,9 @@ cp .env.local.example .env.local
 npm install
 npm run dev
 ```
+
+`npm run dev` and `npm run build` first copy the OCR languages, qpdf, and PDF.js
+data from `node_modules` to `public/vendor` (about 41 MB, not in git).
 
 Open http://localhost:3000. The frontend expects the backend at
 `NEXT_PUBLIC_API_BASE` (defaults to `http://localhost:8000`).

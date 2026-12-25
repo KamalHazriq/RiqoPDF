@@ -96,7 +96,8 @@ export default function RotatePdfPage() {
           files={files}
           inputs={JSON.stringify(fields)}
           batch
-          canRun={files.length > 0 && (doc ? turns.some(isTurned) : isTurned(turnAll))}
+          // Not while the previews open: that changes what there is to turn.
+          canRun={files.length > 0 && !opening && (doc ? turns.some(isTurned) : isTurned(turnAll))}
           fallbackFilename="rotated.pdf"
           runLabel="Rotate PDF"
           run={(file) => callTool("rotate-pdf", toFormData({ file, ...fields }))}

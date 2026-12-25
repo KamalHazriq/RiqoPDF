@@ -44,7 +44,7 @@ export const CATEGORIES: ToolCategory[] = [
       { slug: "word-to-pdf", name: "Word to PDF", description: "Convert Word, OpenDocument, RTF, or text files.", icon: "FileText", status: "available" },
       { slug: "excel-to-pdf", name: "Excel to PDF", description: "Convert Excel, OpenDocument, or CSV files.", icon: "Sheet", status: "available" },
       { slug: "powerpoint-to-pdf", name: "PowerPoint to PDF", description: "Convert PowerPoint or OpenDocument slides.", icon: "Presentation", status: "available" },
-      { slug: "pdf-to-jpg", name: "PDF to JPG", description: "Save pages as JPG or PNG, or pull out the pictures.", icon: "Image", status: "available" },
+      { slug: "pdf-to-jpg", local: true, name: "PDF to JPG", description: "Save pages as JPG or PNG, or pull out the pictures.", icon: "Image", status: "available" },
       { slug: "jpg-to-pdf", local: true, name: "JPG to PDF", description: "Turn photos and pictures into a PDF.", icon: "ImagePlus", status: "available" },
       { slug: "pdf-to-html", name: "PDF to HTML", description: "Get one self-contained web page.", icon: "Code2", status: "available" },
       { slug: "pdf-to-markdown", name: "PDF to Markdown", description: "Clean Markdown with headings, lists, and tables.", icon: "FileCode", status: "available" },
@@ -63,8 +63,8 @@ export const CATEGORIES: ToolCategory[] = [
   {
     name: "PDF Security",
     tools: [
-      { slug: "protect-pdf", name: "Protect PDF", description: "Add password encryption.", icon: "Lock", status: "available" },
-      { slug: "unlock-pdf", name: "Unlock PDF", description: "Remove a password you own.", icon: "Unlock", status: "available" },
+      { slug: "protect-pdf", local: true, name: "Protect PDF", description: "Add password encryption.", icon: "Lock", status: "available" },
+      { slug: "unlock-pdf", local: true, name: "Unlock PDF", description: "Remove a password you own.", icon: "Unlock", status: "available" },
       { slug: "compare-pdf", local: true, name: "Compare PDF", description: "See what changed between two versions.", icon: "GitCompare", status: "available" },
     ],
   },
@@ -72,7 +72,7 @@ export const CATEGORIES: ToolCategory[] = [
     name: "PDF Intelligence",
     tools: [
       { slug: "scan-to-pdf", local: true, name: "Scan to PDF", description: "Photograph paper and get a flat, clean PDF.", icon: "ScanLine", status: "available" },
-      { slug: "ocr-pdf", name: "OCR PDF", description: "Turn scanned PDFs into searchable text.", icon: "ScanText", status: "available" },
+      { slug: "ocr-pdf", local: true, name: "OCR PDF", description: "Turn scanned PDFs into searchable text.", icon: "ScanText", status: "available" },
       { slug: "ai-summarizer", name: "AI PDF Summarizer", description: "Generate a summary and key points.", icon: "Sparkles", status: "coming-soon" },
       { slug: "translate-pdf", name: "Translate PDF", description: "Translate PDF text while keeping formatting.", icon: "Languages", status: "coming-soon" },
     ],
