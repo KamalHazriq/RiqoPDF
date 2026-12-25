@@ -21,7 +21,7 @@ function Summary({ response, blob }: { response: Response; blob: Blob }) {
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
-      <div className="w-full whitespace-pre-wrap rounded-xl border border-neutral-200 p-4 text-sm leading-relaxed dark:border-neutral-800">{text}</div>
+      <div translate="no" className="w-full whitespace-pre-wrap rounded-xl border border-neutral-200 p-4 text-sm leading-relaxed dark:border-neutral-800">{text}</div>
       <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">
         {response.headers.get("x-method") === "ai"
           ? "Written by your browser's AI, which can get things wrong. Check anything important."

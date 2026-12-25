@@ -76,11 +76,11 @@ test("a new version replaces the old one as soon as there's a connection", async
   expect(await savedNames(page)).not.toContain(`${BASE}/_next/static/old.js`);
 });
 
-test("files shared from another app go to the tool you pick, and aren't kept", async ({ page }) => {
+/** What the phone's share button does. */
+async function share(page: Page, bytes: Uint8Array) {
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); // From here on, the service worker answers.
-  // What the phone's share button does.
   await page.evaluate(async ({ base, bytes }) => {
     const form = document.body.appendChild(document.createElement("form"));
     Object.assign(form, { action: `${base}/open/`, method: "post", enctype: "multipart/form-data" });
@@ -89,7 +89,11 @@ test("files shared from another app go to the tool you pick, and aren't kept", a
     transfer.items.add(new File([new Uint8Array(bytes)], "report.pdf", { type: "application/pdf" }));
     input.files = transfer.files;
     form.submit();
-  }, { base: BASE, bytes: [...(await samplePdf())] });
+  }, { base: BASE, bytes: [...bytes] });
+}
+
+test("files shared from another app go to the tool you pick, and aren't kept", async ({ page }) => {
+  await share(page, await samplePdf());
   await expect(page.getByRole("heading", { name: "What would you like to do?" })).toBeVisible();
   await expect(page.getByText("report.pdf")).toBeVisible();
   await page.getByRole("link", { name: "Rotate PDF" }).click();
@@ -101,6 +105,16 @@ test("files shared from another app go to the tool you pick, and aren't kept", a
   await page.goto("open/?shared");
   await expect(page.getByText("Drag & drop or click to upload")).toBeVisible();
   await expect(page.getByText("report.pdf")).toHaveCount(0);
+});
+
+test.describe("in another language", () => {
+  test.use({ locale: "ms-MY" });
+
+  test("shared files are still there after the page changes from English", async ({ page }) => {
+    await share(page, await samplePdf());
+    await expect(page.getByRole("heading", { name: "Apa yang anda mahu buat?" })).toBeVisible();
+    await expect(page.getByText("report.pdf")).toBeVisible();
+  });
 });
 
 test("the site still loads when the browser has no room for copies", async ({ page, context }) => {

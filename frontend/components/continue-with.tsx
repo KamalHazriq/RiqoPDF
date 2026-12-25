@@ -5,7 +5,7 @@ import { handOff } from "@/lib/handoff";
 import { ALL_TOOLS, getTool, type Tool } from "@/lib/tools-catalog";
 
 /** Tools that start from something other than a PDF, or don't make sense on a finished one. */
-const NOT_FOR_PDFS = new Set(["word-to-pdf", "excel-to-pdf", "powerpoint-to-pdf", "jpg-to-pdf", "scan-to-pdf", "repair-pdf", "unlock-pdf"]);
+const NOT_FOR_PDFS = new Set(["html-to-pdf", "word-to-pdf", "excel-to-pdf", "powerpoint-to-pdf", "jpg-to-pdf", "scan-to-pdf", "repair-pdf", "unlock-pdf"]);
 /** The usual next steps, most useful first. */
 const FAVORITES = ["compress-pdf", "sign-pdf", "merge-pdf", "protect-pdf", "organize-pdf"];
 const FAVORITES_SHOWN = 4;
@@ -27,6 +27,7 @@ export function toolsFor(files: File[]): Tool[] {
     return ALL_TOOLS.filter(({ slug, status }) => status === "available" && (!NOT_FOR_PDFS.has(slug) || ["unlock-pdf", "repair-pdf"].includes(slug)));
   }
   if (every(/^(jpe?g|png|webp)$/)) return pick("jpg-to-pdf", "scan-to-pdf");
+  if (every(/^html?$/)) return pick("html-to-pdf");
   if (every(/^docx$/)) return pick("word-to-pdf");
   if (every(/^xlsx$/)) return pick("excel-to-pdf");
   if (every(/^pptx$/)) return pick("powerpoint-to-pdf");

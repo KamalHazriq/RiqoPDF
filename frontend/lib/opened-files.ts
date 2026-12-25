@@ -1,3 +1,5 @@
+import { languageIsSet } from "./i18n/language";
+
 /** Chrome and Edge pass on files that were opened with an installed site. */
 interface LaunchQueue {
   setConsumer(consumer: (launch: { files: readonly FileSystemFileHandle[] }) => void): void;
@@ -20,10 +22,14 @@ export function onOpenedFiles(callback: (files: File[]) => void): () => void {
     if (!stopped && files.length) callback(files);
   };
   const { launchQueue } = window as unknown as { launchQueue?: LaunchQueue };
-  launchQueue?.setConsumer(({ files }) => {
-    Promise.all(files.map((handle) => handle.getFile())).then(pass, () => {});
+  // The page is built again if the language changes, and files only come once.
+  languageIsSet.then(() => {
+    if (stopped) return;
+    launchQueue?.setConsumer(({ files }) => {
+      Promise.all(files.map((handle) => handle.getFile())).then(pass, () => {});
+    });
+    if (new URLSearchParams(location.search).has("shared") && "serviceWorker" in navigator) pickUpShared().then(pass, () => {});
   });
-  if (new URLSearchParams(location.search).has("shared") && "serviceWorker" in navigator) pickUpShared().then(pass, () => {});
   return () => {
     stopped = true;
   };

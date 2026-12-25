@@ -5,6 +5,59 @@ pick up next. Newest session first.
 
 ---
 
+## Session 10 — 2026-12-25 · The gaps that were left
+
+The owner asked for RiqoPDF to beat iLovePDF on what Session 9 still listed as
+missing. Storing anything was ruled out again, which rules out signature requests.
+
+### Changed
+- **Compress, Redact, Repair, and every conversion from PDF run in the browser.**
+  The backend's Python moved to `backend/app/engine/`, and the browser runs the same
+  files with Pyodide. 28 of 32 tools are now on the device, so the sleeping
+  server only matters for Office files to PDF, and PDF/A. The 100 MB limit is gone
+  for the rest: 200 to 400 MB files worked.
+- **Translate PDF** (`engine/translate.py`, `translate.ts`): 14 languages, any to
+  any, with the layout kept. Mozilla's engine and models, on the device.
+- **Summarize PDF** (`summarize.ts`): key sentences with their page numbers. In a
+  browser with built-in AI, that can write it instead.
+- **Web Page to PDF** (`web-page.ts`): prints an HTML file with the browser's own
+  print window, and explains how to do it for a page on the web.
+- **The interface in 6 languages** (`lib/i18n/`), picked from the browser's setting.
+- **Hindi, Tamil, and Arabic can be copied** out of the PDFs we write
+  (`engine/letters.py`). They used to come out as the wrong letters.
+- **The installed site** takes files from the share menu and from "Open with".
+
+### Fixed: live bug
+- **A quick job could show "Processing" forever** although its file was ready: 6 of
+  133 tries here. `AnimatePresence mode="wait"` loses track when a step ends while the
+  one before it is still fading out. Steps in `process-flow.tsx` no longer fade out.
+
+### Decisions
+- **The models for Translate are on our own site.** Mozilla's server refuses
+  browsers, and it would learn who translates what. It makes the site about 700 MB
+  of the 1 GB that GitHub Pages allows.
+- **No web address box.** A server that opens any address a visitor types is a way
+  into private networks, and it can't see pages behind a login. The browser can.
+- **JSX looks up the translations**, so the code stays readable English and a
+  forgotten text shows up in English instead of as a key.
+- **A saved web page is shown without its scripts**, and only loads things from
+  other sites if you allow it.
+
+### Known limits
+- No native speaker has checked the interface translations.
+- iLovePDF still has more interface languages, native apps, and signature requests.
+- The browser's built-in AI was only tested with a stand-in.
+- The receipt and the list of changes from Compare are saved in English.
+- Changing the language starts the page again, so choose it before adding files.
+- Sharing and "Open with" depend on the browser: Chrome and Edge have them.
+
+### Licenses to settle
+- PyMuPDF and Ghostscript are AGPL-3.0, and visitors now download PyMuPDF. The
+  source is public, which is what that license asks for, but this repository has no
+  LICENSE file. Choosing one is up to the owner.
+
+---
+
 ## Session 9 — 2026-12-25 · Closing the remaining gaps to iLovePDF
 
 The owner asked for a comparison with iLovePDF and for RiqoPDF to come out ahead.

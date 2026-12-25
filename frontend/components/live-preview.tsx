@@ -74,7 +74,7 @@ export function LivePreview({ file, tool, pages, fields }: LivePreviewProps) {
         )}
       </div>
       <figcaption role="status" className="text-center text-xs text-neutral-500 dark:text-neutral-400">
-        {error ?? `Preview of ${pages.length === 1 ? `page ${pages[0] + 1}` : `pages ${pages.map((page) => page + 1).join(" and ")}`}`}
+        {error ?? `Preview of ${pages.length === 1 ? `page ${pages[0] + 1}` : `pages ${pages.map((page) => page + 1).join(", ")}`}`}
       </figcaption>
     </figure>
   );

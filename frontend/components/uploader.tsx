@@ -200,7 +200,9 @@ export function Uploader({
             <Reorder.Item as="li" key={keyOf(file)} value={file} className={cn(itemClass, "cursor-grab active:cursor-grabbing")}>
               <GripVertical size={14} className="shrink-0 text-neutral-300 dark:text-neutral-600" />
               {thumbnails && <FileThumbnail file={file} />}
-              <span className="truncate">{file.name}</span>
+              <span translate="no" className="truncate">
+                {file.name}
+              </span>
               <span className="ml-auto flex shrink-0 items-center">
                 <IconButton label={`Move ${file.name} up`} disabled={i === 0} onClick={() => moveFile(i, i - 1)}>
                   <ArrowUp size={15} />
@@ -222,7 +224,9 @@ export function Uploader({
           {files.map((file, i) => (
             <li key={`${file.name}-${i}`} className={itemClass}>
               {thumbnails && <FileThumbnail file={file} />}
-              <span className="truncate">{file.name}</span>
+              <span translate="no" className="truncate">
+                {file.name}
+              </span>
               <span className="ml-auto shrink-0">
                 <IconButton label={`Remove ${file.name}`} onClick={() => removeFile(i)}>
                   <X size={16} />

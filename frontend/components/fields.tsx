@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { translate } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 export const inputClass =
@@ -67,7 +68,7 @@ export function RangeField({ label, value, onChange, unit = "", ...props }: {
   unit?: string;
 } & Omit<ComponentProps<"input">, "value" | "onChange">) {
   return (
-    <Field label={`${label}: ${value}${unit}`}>
+    <Field label={`${translate(label)}: ${value}${translate(unit)}`}>
       {(ids) => (
         <input {...ids} {...props} type="range" value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-primary" />
       )}

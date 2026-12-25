@@ -8,10 +8,7 @@ import { languageNamed, TRANSLATION_LANGUAGES } from "@/lib/translation-language
 
 const LANGUAGES = TRANSLATION_LANGUAGES.map(({ code, name }) => [code, name] as const);
 
-/** "Page 3" or "pages 1, 4, and 7". */
-function pageList(pages: string[]): string {
-  return `${pages.length === 1 ? "page" : "pages"} ${new Intl.ListFormat("en").format(pages)}`;
-}
+const pageList = (pages: string[]) => `${pages.length === 1 ? "page" : "pages"} ${pages.join(", ")}`;
 
 function TranslationNotes({ response: { headers } }: { response: Response }) {
   const toCheck = headers.get("x-check-pages")?.split(",").filter(Boolean) ?? [];

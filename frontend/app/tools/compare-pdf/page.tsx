@@ -158,9 +158,9 @@ function TextChanges({ before, after, changes, names }: { before: PDFDocumentPro
                 >
                   <span className="w-16 shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{label}</span>
                   <span className="line-clamp-2 min-w-0 flex-1 break-words">
-                    {old && <del className="text-red-700 dark:text-red-300">{old}</del>}
+                    {old && <del translate="no" className="text-red-700 dark:text-red-300">{old}</del>}
                     {old && now && " "}
-                    {now && <ins className="text-primary-text">{now}</ins>}
+                    {now && <ins translate="no" className="text-primary-text">{now}</ins>}
                   </span>
                   <span className="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">p. {(now ? change.afterPage : change.beforePage) + 1}</span>
                 </button>

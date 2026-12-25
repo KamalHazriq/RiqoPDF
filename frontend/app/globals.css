@@ -76,3 +76,16 @@ body {
   color: var(--foreground);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
+
+/* While the page changes from English to the visitor's language. If that
+   doesn't work out, the page shows up in English after a moment. */
+.changing-language body {
+  visibility: hidden;
+  animation: show-anyway 0s 2s forwards;
+}
+
+@keyframes show-anyway {
+  to {
+    visibility: visible;
+  }
+}

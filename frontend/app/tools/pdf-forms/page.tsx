@@ -202,7 +202,7 @@ export default function PdfFormsPage() {
                           className={`border border-primary bg-primary/10 ${field.type === "radio" ? "rounded-full" : ""}`}
                         >
                           {field.type !== "checkbox" && field.type !== "radio" && (
-                            <span className="block truncate px-1 text-neutral-700" style={{ fontSize: Math.min(11 * info.scale, 12) }}>
+                            <span translate="no" className="block truncate px-1 text-neutral-700" style={{ fontSize: Math.min(11 * info.scale, 12) }}>
                               {field.name}
                             </span>
                           )}
@@ -273,6 +273,7 @@ function NewFieldOptions({ field, onChange, onAnother, onRemove }: {
 function FillInput({ spot, info, value, onChange }: { spot: FillSpot; info: StageInfo; value: FieldValue; onChange: (value: FieldValue) => void }) {
   const height = (spot.hPct / 100) * info.height * info.scale;
   const props = {
+    translate: "no" as const, // The form's own texts.
     "aria-label": spot.kind === "radio" ? `${spot.name}: ${spot.options[0]}` : spot.name,
     disabled: spot.readOnly,
     required: spot.required,
@@ -297,7 +298,9 @@ function FillInput({ spot, info, value, onChange }: { spot: FillSpot; info: Stag
       <select {...props} value={String(value)} onChange={(e) => onChange(e.target.value)}>
         <option value="" />
         {spot.options.map((option) => (
-          <option key={option}>{option}</option>
+          <option key={option} translate="no">
+            {option}
+          </option>
         ))}
       </select>
     );

@@ -16,7 +16,7 @@ export default function OpenPage() {
   return (
     <ToolPageShell title="What would you like to do?" description="Pick a tool for your files. Nothing happens to them until you do.">
       <div className="flex flex-col gap-6">
-        <Uploader accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx" multiple files={files} onFilesChange={setFiles} />
+        <Uploader accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.html,.htm" multiple files={files} onFilesChange={setFiles} />
         {files.length > 0 && !tools.length && (
           <p role="status" className="text-center text-sm text-neutral-500 dark:text-neutral-400">
             These files need different tools. Keep one kind to go on.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { CheckCircle2, Download, Loader2, XCircle } from "lucide-react";
 import { ContinueWith } from "@/components/continue-with";
 import { FileChecks } from "@/components/file-checks";
@@ -90,101 +90,99 @@ export function ProcessFlow({
   return (
     <div className="flex flex-col gap-4">
       <FileChecks tool={tool} files={files} />
-      <AnimatePresence mode="wait">
-        {stage === "idle" && (
-          <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <Button size="lg" disabled={!canRun} onClick={() => handleRun()} className="w-full">
-              {batch && files.length > 1 ? `${runLabel} (${files.length} files)` : runLabel}
-            </Button>
-          </motion.div>
-        )}
+      {/* No fade out: waiting for one can miss a quick job's end and leave "Processing" up for good. */}
+      {stage === "idle" && (
+        <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Button size="lg" disabled={!canRun} onClick={() => handleRun()} className="w-full">
+            {batch && files.length > 1 ? `${runLabel} (${files.length} files)` : runLabel}
+          </Button>
+        </motion.div>
+      )}
 
-        {stage === "processing" && (
-          <motion.div
-            key="processing"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            role="status"
-            className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-surface p-8 shadow-[var(--shadow-resting)] dark:border-neutral-800"
-          >
-            <Loader2 className="animate-spin text-primary-text" size={28} />
-            <p className="text-sm text-neutral-500 dark:text-neutral-400">
-              {queue.length > 1 ? `Processing file ${done + 1} of ${queue.length}…` : "Processing your file…"}
-            </p>
-            {progress && <p className="text-xs text-neutral-500 dark:text-neutral-400">{progress}</p>}
-            <div className="relative h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-              {queue.length > 1 ? (
-                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${((done + 0.5) / queue.length) * 100}%` }} />
-              ) : (
-                <motion.div
-                  className="absolute inset-y-0 w-1/3 rounded-full bg-primary"
-                  initial={{ left: "-33%" }}
-                  animate={{ left: "100%" }}
-                  transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-                />
-              )}
-            </div>
-            {(usesServer || onServer) && <SlowStartNote key={done} />}
-            {usesPython && !onServer && <StopButton />}
-          </motion.div>
-        )}
-
-        {stage === "done" && (
-          <motion.div
-            key="done"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-surface p-8 shadow-[var(--shadow-resting)] dark:border-neutral-800"
-          >
-            <CheckCircle2 className="text-green-600" size={32} />
-            {results.length === 1 && !failures.length ? (
-              <SingleResult tool={tool} originals={batch ? [results[0].source] : files} result={results[0]} renderResultInfo={renderResultInfo} />
+      {stage === "processing" && (
+        <motion.div
+          key="processing"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          role="status"
+          className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-200 bg-surface p-8 shadow-[var(--shadow-resting)] dark:border-neutral-800"
+        >
+          <Loader2 className="animate-spin text-primary-text" size={28} />
+          <p className="text-sm text-neutral-500 dark:text-neutral-400">
+            {queue.length > 1 ? `Processing file ${done + 1} of ${queue.length}…` : "Processing your file…"}
+          </p>
+          {progress && <p className="text-xs text-neutral-500 dark:text-neutral-400">{progress}</p>}
+          <div className="relative h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+            {queue.length > 1 ? (
+              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${((done + 0.5) / queue.length) * 100}%` }} />
             ) : (
-              <BatchResults tool={tool} results={results} failures={failures} renderResultInfo={renderResultInfo} />
+              <motion.div
+                className="absolute inset-y-0 w-1/3 rounded-full bg-primary"
+                initial={{ left: "-33%" }}
+                animate={{ left: "100%" }}
+                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+              />
             )}
-            <ContinueWith tool={tool} results={results} />
-            <button
-              type="button"
-              onClick={() => setStage("idle")}
-              className="rounded-md text-xs text-neutral-500 transition-colors hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:text-neutral-400 dark:focus-visible:ring-offset-neutral-950"
-            >
-              Run again
-            </button>
-          </motion.div>
-        )}
+          </div>
+          {(usesServer || onServer) && <SlowStartNote key={done} />}
+          {usesPython && !onServer && <StopButton />}
+        </motion.div>
+      )}
 
-        {stage === "error" && (
-          <motion.div
-            key="error"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            role="alert"
-            className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-8 shadow-[var(--shadow-resting)] dark:border-red-900 dark:bg-red-950"
+      {stage === "done" && (
+        <motion.div
+          key="done"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col items-center gap-4 rounded-2xl border border-neutral-200 bg-surface p-8 shadow-[var(--shadow-resting)] dark:border-neutral-800"
+        >
+          <CheckCircle2 className="text-green-600" size={32} />
+          {results.length === 1 && !failures.length ? (
+            <SingleResult tool={tool} originals={batch ? [results[0].source] : files} result={results[0]} renderResultInfo={renderResultInfo} />
+          ) : (
+            <BatchResults tool={tool} results={results} failures={failures} renderResultInfo={renderResultInfo} />
+          )}
+          <ContinueWith tool={tool} results={results} />
+          <button
+            type="button"
+            onClick={() => setStage("idle")}
+            className="rounded-md text-xs text-neutral-500 transition-colors hover:text-primary-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:text-neutral-400 dark:focus-visible:ring-offset-neutral-950"
           >
-            <XCircle className="text-red-600" size={28} />
-            {failures.length === 1 ? (
-              <p className="text-center text-sm text-red-700 dark:text-red-300">{failures[0].message}</p>
-            ) : (
-              <FailureList failures={failures} />
-            )}
-            <Button variant="outline" onClick={() => setStage("idle")}>
-              Try again
-            </Button>
-            {isShared && failures.some((failure) => failure.serverCanHelp) && (
-              <>
-                <Button variant="outline" onClick={() => handleRun(true)}>
-                  Use our server instead
-                </Button>
-                <p className="max-w-sm text-center text-xs text-red-700 dark:text-red-300">
-                  This uploads {queue.length > 1 ? "your files" : "your file"}, up to 100 MB each. The server deletes{" "}
-                  {queue.length > 1 ? "them" : "it"} right after processing.
-                </p>
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+            Run again
+          </button>
+        </motion.div>
+      )}
+
+      {stage === "error" && (
+        <motion.div
+          key="error"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-2xl border border-red-200 bg-red-50 p-8 shadow-[var(--shadow-resting)] dark:border-red-900 dark:bg-red-950"
+        >
+          <XCircle className="text-red-600" size={28} />
+          {failures.length === 1 ? (
+            <p className="text-center text-sm text-red-700 dark:text-red-300">{failures[0].message}</p>
+          ) : (
+            <FailureList failures={failures} />
+          )}
+          <Button variant="outline" onClick={() => setStage("idle")}>
+            Try again
+          </Button>
+          {isShared && failures.some((failure) => failure.serverCanHelp) && (
+            <>
+              <Button variant="outline" onClick={() => handleRun(true)}>
+                Use our server instead
+              </Button>
+              <p className="max-w-sm text-center text-xs text-red-700 dark:text-red-300">
+                This uploads {queue.length > 1 ? "your files" : "your file"}, up to 100 MB each. The server deletes{" "}
+                {queue.length > 1 ? "them" : "it"} right after processing.
+              </p>
+            </>
+          )}
+        </motion.div>
+      )}
     </div>
   );
 }
@@ -265,7 +263,9 @@ function BatchResults({ tool, results, failures, renderResultInfo }: {
       <ul className="flex w-full flex-col gap-2 text-sm">
         {results.map((result, i) => (
           <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800">
-            <span className="min-w-0 flex-1 truncate">{result.filename}</span>
+            <span translate="no" className="min-w-0 flex-1 truncate">
+              {result.filename}
+            </span>
             <button
               type="button"
               onClick={() => downloadBlob(result.blob, result.filename)}
@@ -288,7 +288,10 @@ function FailureList({ failures }: { failures: Failure[] }) {
     <ul role="alert" className="flex w-full flex-col gap-2 text-sm text-red-700 dark:text-red-300">
       {failures.map((failure, i) => (
         <li key={i}>
-          <strong className="font-medium">{failure.source.name}:</strong> {failure.message}
+          <strong translate="no" className="font-medium">
+            {failure.source.name}:
+          </strong>{" "}
+          {failure.message}
         </li>
       ))}
     </ul>
