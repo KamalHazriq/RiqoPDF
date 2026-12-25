@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   // An unrelated package-lock.json can exist in a parent directory on a dev
   // machine; pin the trace root so Next doesn't guess the wrong workspace.
   outputFileTracingRoot: process.cwd(),
+  webpack: (config, { isServer }) => {
+    // qpdf's loader only needs these outside a browser.
+    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, path: false };
+    return config;
+  },
 };
 
 export default nextConfig;

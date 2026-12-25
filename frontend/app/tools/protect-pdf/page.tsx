@@ -12,7 +12,7 @@ export default function ProtectPdfPage() {
     <ConvertTool
       tool="protect-pdf"
       title="Protect PDF"
-      description="Encrypt your PDFs with a password (AES-256). Nobody can open them without it."
+      description="Encrypt your PDFs with a password (AES-256). The file and the password stay on your device."
       runLabel="Protect PDF"
       fallbackFilename="protected.pdf"
       fields={{ password }}
@@ -27,7 +27,7 @@ export default function ProtectPdfPage() {
         hint={
           repeated && repeated !== password
             ? "The passwords don't match yet."
-            : "Keep it somewhere safe. We don't store it, so a forgotten password can't be recovered."
+            : "Keep it somewhere safe. It never leaves your device, so a forgotten password can't be recovered."
         }
       />
     </ConvertTool>

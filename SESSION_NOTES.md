@@ -5,6 +5,45 @@ pick up next. Newest session first.
 
 ---
 
+## Session 9 — 2026-12-25 · Closing the remaining gaps to iLovePDF
+
+The owner asked for a comparison with iLovePDF and for RiqoPDF to come out ahead.
+Compared published features and limits (ilovepdf.com, its pricing page, and its FAQ,
+read 2026-12-25). Output quality was not compared side by side.
+
+### Changed
+- **OCR, Protect, Unlock, and PDF to JPG run in the browser** (`ocr.ts`,
+  `encryption.ts`, `pdf-to-images.ts`). 17 of 29 tools now do. A two-page scan
+  took about 6 seconds in English on a 4-core machine. The free server needed 49
+  for two pages in two languages.
+- **Scans going to Word, Excel, PowerPoint, HTML, or Markdown** are read in the
+  browser first. If that fails, the server reads them as before.
+- **PDFs that a scanner already made searchable** convert to real text now. They
+  used to come out as pictures of pages (`text_layer.py`).
+- **"Continue with"** takes a result to another tool (`handoff.ts`, in memory only).
+- **Installable, and works offline** (`public/sw.js`, `offline-support.tsx`).
+- **The server is woken when a tool that needs it opens** (`wakeServer`), so its
+  half-minute start is mostly over by the time someone presses the button.
+
+### Decisions
+- **A browser tool never falls back to the server.** The badge promises the file
+  stays on the device, so a failure shows an error instead.
+- **OCR and qpdf files are served from our own site**, copied from `node_modules`
+  by `scripts/copy-assets.mjs`. A CDN would learn who uses what.
+- **The service worker asks the network first for pages**, and only trusts its
+  copy of files whose name contains a hash. Nobody gets stuck on an old version.
+- **Tesseract runs in page segmentation mode 3.** The library's default treats
+  the page as one block of text and missed headings.
+
+### Known limits
+- The server's OCR, Protect, Unlock, and PDF to JPG routes still work, but the
+  site doesn't call them.
+- iLovePDF still has more: interface languages, native apps, signature
+  requests, web address to PDF, AI tools (paid), and bigger free uploads for
+  Compress and Redact.
+
+---
+
 ## Session 8 — 2026-12-24 · Every tool against iLovePDF
 
 The owner asked for every feature to be as good as iLovePDF or better. Ran each

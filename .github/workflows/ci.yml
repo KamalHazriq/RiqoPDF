@@ -35,6 +35,8 @@ jobs:
         env:
           STATIC_EXPORT: "1"
           NEXT_PUBLIC_BASE_PATH: /RiqoPDF
+      # The offline support only exists in that build.
+      - run: npx playwright test -c playwright.offline.config.ts
       # Production deps only; dev-only findings don't ship to users.
       - run: npm audit --omit=dev --audit-level=high
 

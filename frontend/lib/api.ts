@@ -10,6 +10,19 @@ export class ApiError extends Error {
   retryAfterSeconds?: number;
 }
 
+/** The free server sleeps after 15 quiet minutes. */
+const STAYS_AWAKE_MS = 10 * 60 * 1000;
+let lastWoken = -Infinity;
+
+/** Start the server before it's needed. Sends nothing about the user or their file. */
+export function wakeServer() {
+  if (performance.now() - lastWoken < STAYS_AWAKE_MS) return;
+  lastWoken = performance.now();
+  fetch(`${API_BASE}/api/health`).catch(() => {
+    lastWoken = -Infinity; // The tool itself reports it if the server stays away.
+  });
+}
+
 export async function callTool(path: string, formData: FormData): Promise<Response> {
   // Privacy-first: tools with a browser-side implementation run entirely
   // locally — the file never leaves the user's machine.

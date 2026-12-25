@@ -4,6 +4,7 @@ const PORT = 3100;
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: "offline/**", // Needs the static build: see playwright.offline.config.ts.
   fullyParallel: true,
   use: { baseURL: `http://localhost:${PORT}` },
   webServer: {

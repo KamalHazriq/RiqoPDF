@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OfflineSupport } from "@/components/offline-support";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-50">
         {children}
+        <OfflineSupport />
       </body>
     </html>
   );

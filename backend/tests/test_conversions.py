@@ -369,3 +369,18 @@ def test_open_ended_page_ranges():
     for bad in ("8-", "-3", "a-"):
         with pytest.raises(HTTPException):
             parse_page_sequence(bad, 7)
+
+
+def test_searchable_scan_becomes_text_not_page_pictures(client):
+    """What office scanners make: a picture of the page under invisible text."""
+    source = build_report()
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_image(page.rect, pixmap=source[0].get_pixmap(dpi=100))
+    page.insert_text((60, 70), "Quarterly report", fontsize=24, render_mode=3)
+    page.insert_text((60, 110), "Revenue grew steadily.", fontsize=11, render_mode=3)
+    res = run(client, "pdf-to-word", doc.tobytes())
+    document = Document(io.BytesIO(res.content))
+    assert res.headers["x-scanned-pages"] == "1"
+    assert not document.inline_shapes
+    assert "Revenue grew steadily." in "\n".join(p.text for p in document.paragraphs)

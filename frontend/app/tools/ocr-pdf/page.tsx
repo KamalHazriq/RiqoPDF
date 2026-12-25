@@ -13,7 +13,7 @@ export default function OcrPdfPage() {
     <ConvertTool
       tool="ocr-pdf"
       title="OCR PDF"
-      description="Turn a scanned or image-only PDF into one you can search, select, and copy text from."
+      description="Turn a scanned or image-only PDF into one you can search, select, and copy text from. It's read on your device."
       uploadLabel="Drag & drop scanned PDFs, or click to upload"
       runLabel="Run OCR"
       fallbackFilename="searchable.pdf"
